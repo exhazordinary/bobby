@@ -3,7 +3,7 @@
 > **A Tamagotchi in reverse. You think you're looking after Bobby. Bobby is looking after you.**
 
 Bobby is a small character who lives on an ESP-Mosaico on Atuk's table. You can blow him
-away, tickle him, tuck him into bed and talk to him in BM or Manglish. Behind the play, Bobby
+away, tickle him, tuck him into bed and chat with him in simple English. Behind the play, Bobby
 quietly checks in every day. If the house goes quiet, he asks if Atuk is okay. If Atuk
 doesn't answer, the family's phone knows. And the family can call Atuk *through* Bobby.
 
@@ -16,7 +16,7 @@ Built for **Physical AI Hackathon Malaysia** (Agora × Espressif, 28 Nov 2026) �
 - Malaysia is projected to reach ~15% aged 60+ around 2030. A Malaysian study found **32.6%** of
   older adults reporting social loneliness and **39.9%** emotional loneliness.
 - Korea's Hyodol companion doll reached **10,000+** seniors living alone, with reported reductions
-  in depressive symptoms. Nothing like it exists for Malaysia, in our languages, with the family in the loop.
+  in depressive symptoms. Nothing like it exists for Malaysia with the family in the loop.
 - Every interaction on Bobby is also a gentle signal that Atuk is up and about. **Play is the check-in.**
 
 ---
@@ -44,18 +44,18 @@ also become a **care fact** the check-in logic can use.
 | 1 | **Blow** on Bobby | mic loudness burst | Gets **blown off the screen**, tumbles back dizzy. Harder blow, further flight | `active` |
 | 2 | Shake the board | IMU | Giggles, bounces, motor buzz | `active` |
 | 3 | Tilt the board | IMU | Slides to the low side, clings to the edge | — |
-| 4 | Put it face-down | IMU | "Selamat malam", sleeps, check-ins pause | `goodnight` |
-| 5 | Pick it up | IMU | Wakes, stretches, "Selamat pagi!" | `morning_pickup` |
+| 4 | Put it face-down | IMU | "Good night", sleeps, check-ins pause | `goodnight` |
+| 5 | Pick it up | IMU | Wakes, stretches, "Good morning!" | `morning_pickup` |
 | 6 | Hold it still in your palm | IMU (gyro tremor) | Eyes close, **purrs** through the motor | `active` |
-| 7 | Pat / tickle / poke the screen | touch | Happy / laughs / "Aduh!" | `active` |
-| 8 | Walk past | **PIR** | Turns and waves "Hai Atuk!" (max once per 10 min) | `presence` |
+| 7 | Pat / tickle / poke the screen | touch | Happy / laughs / "Ouch!" | `active` |
+| 8 | Walk past | **PIR** | Turns and waves "Hi Atuk!" (max once per 10 min) | `presence` |
 | 9 | Turn the lights off / on | **ambient light** | Yawns + nightcap / wakes up with the room | `lights_on`, `lights_off` |
-| 10 | Press left button | touch button | "Okay! Bobby tell family Atuk sihat." | `im_okay` |
+| 10 | Press left button | touch button | "Okay! Bobby will tell Aisyah that Atuk is doing fine." | `im_okay` |
 | 11 | Hold right button | touch button | Calls the family (Agora RTC) | `call_family` |
 | 12 | — | **6 LEDs** | Glow = mood · gentle pulse = family message waiting · amber pulse = check-in waiting | — |
-| 13 | "Bobby, tengok ni!" | **camera** | Snaps a photo, comments on it ("Wah, nasi lemak!"), sends it to the family feed | `photo` |
-| 14 | Family sets a birthday | mic | Cake with candles appears. **Atuk blows them out.** Family gets the photo | `active` |
-| 15 | "Bobby, buka kipas" | **IR emitter** | Turns on the fan (stretch, needs a known NEC code) | — |
+| 13 | "Bobby, look at this!" | **camera** | Snaps a photo, comments on it ("Wow, nasi lemak!"), sends it to the family feed | `photo` |
+| 14 | Family sets a birthday | mic | Cake with candles appears. **Atuk blows them out.** Family gets the photo | `active`, `photo` |
+| 15 | "Bobby, turn on the fan" | **IR emitter** | Turns on the fan (stretch, needs a known NEC code) | — |
 
 ---
 
@@ -66,7 +66,7 @@ also become a **care fact** the check-in logic can use.
                                               │
                          quiet for 3 h in the day?
                                               ▼
-            Bobby nudges (worried face, LED amber, heartbeat buzz, "Atuk? Bobby rindu…")
+            Bobby nudges (worried face, LED amber, heartbeat buzz, "Atuk? Bobby misses you…")
                                               │  no response in 30 min
                                               ▼
                         Family dashboard: AMBER → RED, with the last fact shown
@@ -77,11 +77,11 @@ also become a **care fact** the check-in logic can use.
 - **Routines** (water, medicine, lunch): Bobby reminds once, asks once more, then stays quiet.
   Done only when Atuk **touches** Bobby or **shows a photo**. Reminders never alert the family.
 - **Messages:** family sends text → Bobby walks in with an envelope and reads it aloud.
-  Atuk says "Bobby, bagitau Aisyah…" → his own words land on her dashboard.
+  Atuk says "Bobby, tell Aisyah…" → his own words land on her dashboard.
 
 ### Rules we don't break
 1. **Facts come from sensors, never from the AI.** The LLM can *read* facts. It can't mark a routine done,
-   raise an alert or clear one. If Atuk says "dah makan ubat", Bobby says "Bagus! Tap me so I can tell Aisyah."
+   raise an alert or clear one. If Atuk says "I took my medicine", Bobby says "Well done! Tap me so I can tell Aisyah."
 2. **Bobby reminds and checks in. He does not monitor health, diagnose or give medical advice.**
 3. **Family sees facts, not conversations.** Transcripts never go to the family page.
 4. **Demo data only lives in memory.** Nothing is stored after the session.
@@ -91,97 +91,117 @@ also become a **care fact** the check-in logic can use.
 ## Architecture
 
 ```
- ESP-Mosaico + interaction + camera            Agora Cloud
- ┌──────────────────────────────┐     audio   ┌────────────────────────────────────┐
- │ Bobby UI (LVGL)               │◄───WHIP───►│ RTC channel  bobby-<id>             │
- │ sensors → events              │            │  device uid 1001 · family uid 2001  │
- │ commands → anims/LEDs/motor   │            │  agent  uid 9000 (Bobby's voice)    │
- └──────────────┬───────────────┘            │  STT → CustomLLM ─┐ → TTS            │
-                │ HTTPS /device/sync (1 s)    └───────────────────┼────────────────┘
-                ▼                                                 │
- ┌──────────────────────────────────────────┐                     │
- │ Backend (FastAPI)                         │◄────────────────────┘ POST /v1/chat/completions
- │  /session/start  /device/sync  /photo     │   proxy: inject LIVE FACTS, strip [emote] tags,
- │  facts + check-in rules + routines        │          forward to an OpenAI-compatible model
- │  /v1/chat/completions (LLM proxy)         │
- │  /family/*  (WebSocket + RTC token)       │◄──── Family page (phone): status, timeline,
- └──────────────────────────────────────────┘      messages, "Call Atuk" (agora-rtc-sdk-ng)
-       exposed via a tunnel (cloudflared) so Agora's cloud can reach the proxy
+ ESP-Mosaico + interaction + camera            Agora Cloud (ConvoAI, all Agora-managed models)
+ ┌──────────────────────────────┐     audio   ┌──────────────────────────────────────────────┐
+ │ Bobby UI (LVGL)               │◄───WHIP───►│ RTC channel bobby-01 (string uids)            │
+ │ sensors → events              │            │  device 1001 · family 2001 · agent 9000       │
+ │ commands → anims/LEDs/motor   │            │  Ares STT → gpt-4.1-mini → MiniMax/OpenAI TTS │
+ └──────────────┬───────────────┘            └──────────────────────┬───────────────────────┘
+                │ HTTPS /device/sync (1 s)              MCP tools    │  ▲ start · say · update
+                ▼                                (streamable HTTP)  ▼  │ (agora-agents SDK)
+ ┌──────────────────────────────────────────────────────────────────────┴──────┐
+ │ Backend (FastAPI, backend/)                                                  │
+ │  /session/start|stop   start/stop Bobby's agent, WHIP token for the board    │
+ │  /device/sync /photo   events → facts → care engine + routines → commands    │
+ │  /mcp                  take_photo · show_emote · send_message_to_family ·    │
+ │                        get_care_summary (no tool can create facts)           │
+ │  /family/<token>       live page over WebSocket, messages, photos, Call Atuk │
+ └──────────────────────────────────────────────────────────────────────────────┘
+       exposed through a cloudflared tunnel so Agora's cloud can reach /mcp
 ```
 
-**Firmware base:** [`qiuyanli1990/mosaico-BotStation`](https://github.com/qiuyanli1990/mosaico-BotStation)
-(Agora MyBot WebRTC client for Mosaico, already builds on our laptop). We change **one call**:
-`main/session.c → start_active()` calls `bot_station_start_conversation(&conversation)`. We replace it with
-`bobby_backend_start_conversation(&conversation)`, which asks *our* backend for `app_id / channel / uid /
-agent_uid`. Our backend starts the Agora agent with *our* persona and LLM proxy. WebRTC, AEC and audio stay untouched.
+**No vendor keys.** Speech-to-text (Ares), the LLM (`gpt-4.1-mini`) and text-to-speech run as
+Agora-managed models, so the backend needs only the Agora App ID and Certificate. Bobby acts in the
+world through **MCP tools** on our backend. Live facts reach the LLM through `session.update()`
+(debounced), and scripted lines (reminders, nudges, greetings) go out through `session.say()`.
+
+**Functional core, imperative shell.** `backend/src/bobby/domain` is pure: the event contract,
+event → fact mapping, the care state machine (`OK → NUDGING → AMBER → RED`), routines and the
+persona. `services/` holds the I/O: the hub, the effect runner, the Agora voice adapter, tokens,
+the family bus and vision. `api/` holds the FastAPI routers.
+
+**Firmware seam:** [`qiuyanli1990/mosaico-BotStation`](https://github.com/qiuyanli1990/mosaico-BotStation)
+`main/session.c → start_active()` calls our `POST /session/start` instead of Bot Station. The response
+keeps the stock `data` shape (`parse_conversation()` still works, minus the bound-agent check) and adds
+`data.whip {url, token}`, signed on the server, so the app certificate can leave the device.
 
 ---
 
-## Interface contract (agree on this first, then work in parallel)
+## Interface contract v2
+
+Every device call sends `X-Device-Key: <API_KEY>`.
 
 Device → backend, every 1 s, `POST /device/sync`:
 ```json
 {
   "device_id": "bobby-01",
   "events": [
-    {"t": 1732780000123, "type": "blow", "strength": 0.8},
-    {"t": 1732780001200, "type": "pir"},
-    {"t": 1732780002000, "type": "light", "level": 12},
-    {"t": 1732780003000, "type": "touch", "zone": "head"},
-    {"t": 1732780004000, "type": "button", "id": "left"}
+    {"type": "blow", "strength": 0.8},
+    {"type": "pir"},
+    {"type": "light", "state": "off"},
+    {"type": "touch", "zone": "head"},
+    {"type": "button", "id": "left", "action": "press"}
   ]
 }
 ```
-Event `type` values: `blow, shake, tilt, face_down, face_up, held, touch, pir, light, button, photo_taken`.
-Unknown types are rejected by the backend (HTTP 422), never silently ignored.
+- Events: `blow{strength 0..1}`, `shake`, `tilt`, `face_down`, `face_up`, `held`,
+  `touch{zone: head|body|envelope|cake}`, `pir`, `light{state: on|off}` (the device does the hysteresis),
+  `button{id: left|right, action: press|hold}`, `photo_taken`.
+- `t` is optional; the backend stamps arrival time. At most 100 events per sync.
+- Unknown types or extra fields are rejected with HTTP 422, never silently ignored.
 
 Backend → device (response):
 ```json
 {
   "commands": [
     {"type": "emote", "name": "happy"},
-    {"type": "leds", "pattern": "pulse", "color": [255, 160, 0]},
     {"type": "haptic", "pattern": "HEARTBEAT"},
     {"type": "deliver", "from": "Aisyah"},
     {"type": "incoming_call", "from": "Aisyah"},
     {"type": "call_ended"},
-    {"type": "birthday", "name": "Atuk"}
+    {"type": "birthday", "name": "Atuk"},
+    {"type": "take_photo"}
   ],
-  "status": {"alert": "ok", "pet_time": "09:30"}
+  "status": {"alert": "ok", "mode": "awake", "pet_time": "09:30",
+             "pending": {"message": false, "checkin": false}}
 }
 ```
-Emotes: `happy, sad, sleepy, worried, love, excited, dizzy, eating`.
-Photos: `POST /device/photo` (JPEG body, `X-Device-Id` header) → backend stores in memory, runs vision, `session.say()` the comment.
+- Emotes: `happy, sad, sleepy, worried, love, excited, dizzy, eating`. `leds{pattern, color}` is also
+  available.
+- LEDs follow `status`: `alert != ok` or `pending.checkin` = amber pulse, `pending.message` = gentle pulse.
+- Session: `POST /session/start {"device_id"}` → 201. `POST /session/stop {"device_id", "reason"}` → 204.
+- Photos: `POST /device/photo`, raw JPEG body (max 2 MB), headers `Content-Type: image/jpeg` and
+  `X-Device-Id`. The photo is the `photo` fact. Bobby comments on it out loud, and it lands in the
+  family feed.
 
 ---
 
 ## Team split (2 people)
 
-The ESP-IDF toolchain is already installed on Haz's laptop, so firmware lives there.
-Person B only needs Python, Node-free web (one HTML file) and an Agora App ID.
+Person A builds the firmware on their own laptop. Haz's laptop has the pinned ESP-IDF as a fallback
+build station. Person B only needs Python (uv), one HTML file and the Agora App ID + Certificate.
 
 ### Person A — Device (C / ESP-IDF)
 - [ ] Flash stock BotStation and talk to the stock agent once (proves audio path)
 - [ ] Run BSP examples `interaction_board_demo` and `camera_photo_app` once (proves both modules)
-- [ ] Seam swap: `bobby_backend.c` + `session.c` edits; skip Bot Station pairing
+- [ ] Seam swap: `bobby_backend.c` calls `POST /session/start` and passes `data.whip.url/token` to `start_webrtc()`; skip Bot Station pairing (`app_set_pairing_ready(true)`)
 - [ ] Bobby on screen: idle, happy, sleepy, worried, dizzy, blown-away, eating, envelope
 - [ ] Sensor task: IMU gestures (thresholds from `examples/imu_gesture`), blow detection from mic level
 - [ ] Interaction task: `mosaico_interact_read_inputs()` → PIR, light, buttons; LED patterns via `mosaico_interact_led_*`
 - [ ] Haptics task (`bsp_motor_set`): BOUNCE, PURR, HEARTBEAT
 - [ ] `/device/sync` client + command handler
-- [ ] Camera: capture one JPEG on command or voice trigger → `POST /device/photo`
+- [ ] Camera: capture one JPEG on the `take_photo` command → `POST /device/photo`
 - [ ] Stretch: birthday candles, IR fan (`mosaico_interact_ir_send_nec`)
 
 ### Person B — Brain + Family (Python + web)
-- [ ] Agora project: App ID + App Certificate with ConvoAI enabled → share with A for `sdkconfig.local`
-- [ ] Backend skeleton (FastAPI) + `cloudflared` tunnel; pin deps (`pip freeze`)
-- [ ] `/session/start`: start agent with `CustomLLM(base_url=<tunnel>/v1/chat/completions)` + Bobby persona
-- [ ] LLM proxy: inject LIVE FACTS, strip `[emote]` tags → device commands, in-character failure line
-- [ ] Facts + check-in rules + routines on an accelerated clock (1 real min = 1 Bobby hour) + `/dev/clock` jump
-- [ ] Family page: status (green/amber/red + why), facts timeline, messages, photo feed
-- [ ] Family call: page joins the RTC channel (`generate_client_token`), proxy stays silent during the call
-- [ ] Vision for `/device/photo`
-- [ ] pytest for check-in, routines, proxy tag-splitting, contract validation
+- [ ] Agora project: App ID + App Certificate with ConvoAI enabled
+- [x] Backend (FastAPI, uv, pinned deps) + `cloudflared` tunnel
+- [x] `/session/start`: Agora-managed agent (Ares STT, `gpt-4.1-mini`, managed TTS) + Bobby persona + MCP tools
+- [x] Facts + check-in engine + routines on an accelerated clock (1 real min = 1 Bobby hour) + dev clock controls
+- [x] Family page: status (green/amber/red + why), timeline, routines, messages, photo feed, birthday
+- [x] Family call: agent steps out, the page joins the channel as uid 2001, agent rejoins after the call
+- [x] Vision for `/device/photo` (Gemini when `GEMINI_API_KEY` is set, scripted comment otherwise)
+- [x] pytest for contract, facts, care, routines, runner, voice config, MCP tools, APIs
 - [ ] Owns the submission: README, architecture image, Agora explanation, 2-min video edit
 
 ### Timeline
@@ -207,14 +227,14 @@ Person B only needs Python, Node-free web (one HTML file) and an Agora App ID.
 | Time | Action | Shown |
 |---|---|---|
 | 0:00 | Lights off, Bobby asleep on the bedside table | "Atuk lives alone in Ipoh. Aisyah is in KL." |
-| 0:08 | Lights on, Atuk walks past (PIR) | Bobby wakes with the room, waves "Selamat pagi Atuk!" |
+| 0:08 | Lights on, Atuk walks past (PIR) | Bobby wakes with the room, waves "Hi Atuk!" |
 | 0:18 | Atuk blows on Bobby | Bobby flies off-screen, tumbles back dizzy. Laugh |
-| 0:28 | "Bobby, tengok ni!" holds up breakfast | Photo + "Wah, roti canai!" → appears on Aisyah's phone |
-| 0:40 | Medicine reminder; Atuk *says* "dah makan" | "Bagus! Tap Bobby so I can tell Aisyah." → tap → ✓ on phone |
+| 0:28 | "Bobby, look at this!" holds up breakfast | Photo + "Wow, roti canai!" → appears on Aisyah's phone |
+| 0:40 | Medicine reminder; Atuk *says* "I took it" | "Well done! Tap Bobby so I can tell Aisyah." → tap → ✓ on phone |
 | 0:55 | Clock jumps 3 h, house quiet | Bobby worried, LEDs amber, heartbeat buzz → phone turns **amber** |
 | 1:08 | Aisyah taps **Call Atuk** | Her voice comes **out of Bobby**. Phone back to green |
 | 1:25 | Aisyah sets a birthday | Cake appears. Atuk blows out the candles. Photo to Aisyah |
-| 1:45 | Lights off | Bobby puts on his nightcap. "Selamat malam, Atuk." |
+| 1:45 | Lights off | Bobby puts on his nightcap. "Good night, Atuk." |
 | 1:52 | End card | "Bobby. You look after him. He looks after you." |
 
 ---
@@ -235,13 +255,16 @@ Recovery: the official web flasher at https://mosaico.ai/en/firmware restores Vi
 
 ### Backend (Person B)
 ```sh
-cd backend && python3 -m venv .venv && source .venv/bin/activate
-pip install --timeout 60 agora-agents fastapi uvicorn httpx pytest && pip freeze > requirements.txt
-cp .env.example .env        # AGORA_APP_ID, AGORA_APP_CERTIFICATE, LLM key, PUBLIC_URL
-uvicorn app:app --port 8000
+cd backend
+uv sync                                            # Python 3.12, exact pins from uv.lock
+cp .env.example .env                               # API_KEY, FAMILY_TOKEN, MCP_TOKEN, AGORA_APP_ID, AGORA_APP_CERTIFICATE
 cloudflared tunnel --url http://localhost:8000     # put the https URL in PUBLIC_URL
-pytest
+uv run uvicorn bobby.main:create_app --factory --port 8000
+uv run pytest && uv run ruff check . && uv run mypy src
 ```
+- Family page: `https://<tunnel>/family/<FAMILY_TOKEN>`. Add `?dev=1` for the demo clock controls and
+  **Be Bobby**, which makes the laptop Bobby's mic and speaker (the 1:30 fallback).
+- Keep cloudflared running all day. The quick-tunnel URL changes when it restarts; uvicorn can restart freely.
 
 ---
 
@@ -249,7 +272,7 @@ pytest
 - [ ] Public repo (this one), tested in a private window
 - [ ] Demo video ≤ 2 min, real board, full care loop
 - [ ] Architecture image in this README
-- [ ] Agora explanation: ConvoAI = Bobby's voice + brain; RTC = family call into the same device
+- [ ] Agora explanation: ConvoAI (Agora-managed STT + LLM + TTS, MCP tools on our backend) = Bobby's voice + brain; RTC = family call into the same device
 - [ ] Track: Social Impact
 
 ## On hold
