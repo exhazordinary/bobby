@@ -29,8 +29,9 @@ Built for **Physical AI Hackathon Malaysia** (Agora × Espressif, 28 Nov 2026) �
 | Interaction module | **right** | PIR motion, ambient light, 2 touch buttons, 6 RGB LEDs, IR emitter |
 | Camera module | **left (only slot it supports)** | "Bobby, look at this" photos |
 
-> ⚠ With the camera attached, USB Serial/JTAG logging is disabled (GPIO33 is shared with camera D2).
-> Flash over USB in download mode, read logs over **UART**. See `esp-mosaico-bsp/examples/camera_photo_app`.
+> The camera's D2 pin shares GPIO33 with the USB Serial/JTAG port, which this firmware keeps switched off.
+> Logs come over the USB-OTG serial port instead, and that keeps working with the camera attached
+> (checked on the board, 28 Nov).
 
 ---
 
@@ -76,7 +77,7 @@ also become a **care fact** the check-in logic can use.
 
 - **Routines** (water, medicine, lunch): Bobby reminds once, asks once more, then stays quiet.
   Done only when Atuk **touches** Bobby or **shows a photo**. Reminders never alert the family.
-- **Messages:** family sends text → Bobby walks in with an envelope and reads it aloud.
+- **Messages:** the family sends text → an envelope appears beside Bobby → Atuk taps Bobby and he reads it aloud.
   Atuk says "Bobby, tell Aisyah…" → his own words land on her dashboard.
 
 ### Rules we don't break
@@ -184,13 +185,13 @@ build station. Person B only needs Python (uv), one HTML file and the Agora App 
 ### Person A — Device (C / ESP-IDF)
 - [ ] Flash stock BotStation and talk to the stock agent once (proves audio path)
 - [ ] Run BSP examples `interaction_board_demo` and `camera_photo_app` once (proves both modules)
-- [ ] Seam swap: `bobby_backend.c` calls `POST /session/start` and passes `data.whip.url/token` to `start_webrtc()`; skip Bot Station pairing (`app_set_pairing_ready(true)`)
-- [ ] Bobby on screen: idle, happy, sleepy, worried, dizzy, blown-away, eating, envelope
+- [x] Seam swap: `bobby_backend.c` calls `POST /session/start` and passes `data.whip.url/token` to `start_webrtc()`; skip Bot Station pairing (`app_set_pairing_ready(true)`)
+- [x] Bobby on screen: a squishy blob mascot in the voice screen's badge (idle, happy, sleepy, worried, dizzy, eating, envelope). Its outline follows the voice state; blown-away is still to do
 - [ ] Sensor task: IMU gestures (thresholds from `examples/imu_gesture`), blow detection from mic level
 - [ ] Interaction task: `mosaico_interact_read_inputs()` → PIR, light, buttons; LED patterns via `mosaico_interact_led_*`
 - [ ] Haptics task (`bsp_motor_set`): BOUNCE, PURR, HEARTBEAT
-- [ ] `/device/sync` client + command handler
-- [ ] Camera: capture one JPEG on the `take_photo` command → `POST /device/photo`
+- [x] `/device/sync` client + command handler
+- [x] Camera: capture one JPEG on the `take_photo` command → `POST /device/photo` (the backend turns it upright)
 - [ ] Stretch: birthday candles, IR fan (`mosaico_interact_ir_send_nec`)
 
 ### Person B — Brain + Family (Python + web)
@@ -241,30 +242,68 @@ build station. Person B only needs Python (uv), one HTML file and the Agora App 
 
 ## Run it
 
-### Firmware (Person A)
-Toolchain is the pinned ESP-IDF from `mosaico-BotStation` (`scripts/bootstrap.py --install-idf`, ~1.7 GB).
-Its `.tools/` contains absolute paths: don't copy it, symlink it from the existing checkout.
-```sh
-cp sdkconfig.local.example sdkconfig.local     # CONFIG_MYBOT_APP_ID / CONFIG_MYBOT_APP_CERT (gitignored)
-bash scripts/idf.sh --preview set-target esp32s31
-bash scripts/idf.sh build
-# download mode: power off, hold BOOT, tap POWER
-bash scripts/idf.sh -p /dev/cu.usbmodemXXXX flash
-```
-Recovery: the official web flasher at https://mosaico.ai/en/firmware restores Vibe Mode.
+Start the backend first. The board needs its tunnel URL baked into the firmware.
 
 ### Backend (Person B)
+
+**Once:** install [uv](https://docs.astral.sh/uv/) and `cloudflared` (`brew install cloudflared`), then:
 ```sh
 cd backend
-uv sync                                            # Python 3.12, exact pins from uv.lock
-cp .env.example .env                               # API_KEY, FAMILY_TOKEN, MCP_TOKEN, AGORA_APP_ID, AGORA_APP_CERTIFICATE
-cloudflared tunnel --url http://localhost:8000     # put the https URL in PUBLIC_URL
-uv run uvicorn bobby.main:create_app --factory --port 8000
-uv run pytest && uv run ruff check . && uv run mypy src
+uv sync                                                  # Python 3.12, exact pins from uv.lock
+cp .env.example .env
+python3 -c "import secrets; print(secrets.token_urlsafe(24))"   # run 3x: API_KEY, FAMILY_TOKEN, MCP_TOKEN
 ```
-- Family page: `https://<tunnel>/family/<FAMILY_TOKEN>`. Add `?dev=1` for the demo clock controls and
-  **Be Bobby**, which makes the laptop Bobby's mic and speaker (the 1:30 fallback).
-- Keep cloudflared running all day. The quick-tunnel URL changes when it restarts; uvicorn can restart freely.
+In `.env`, fill in `AGORA_APP_ID` and `AGORA_APP_CERTIFICATE` (ConvoAI enabled) and the three tokens.
+`GEMINI_API_KEY` is optional; without it, photos get a scripted comment instead of an AI caption.
+
+**Terminal 1, the tunnel** (leave it running all day; a restart gives a new URL):
+```sh
+cloudflared tunnel --no-autoupdate --url http://localhost:8000
+```
+Copy the `https://<words>.trycloudflare.com` URL it prints into:
+- `PUBLIC_URL` in `backend/.env` (so Agora's cloud can reach `/mcp`)
+- `CONFIG_MYBOT_BOBBY_BACKEND_URL` in `firmware/mosaico-BotStation/sdkconfig.local`, then rebuild and flash the board
+
+**Terminal 2, the backend:**
+```sh
+cd backend
+uv run uvicorn bobby.main:create_app --factory --port 8000
+```
+
+**Check it:**
+```sh
+curl https://<tunnel>/healthz                            # {"status":"ok"}
+cd backend && echo "$(grep ^PUBLIC_URL= .env | cut -d= -f2)/family/$(grep ^FAMILY_TOKEN= .env | cut -d= -f2)"
+```
+The second line prints the family page link (status, messages, photo feed, Call Atuk). Add `?dev=1` for
+the demo clock controls and **Be Bobby**, which makes the laptop Bobby's mic and speaker.
+
+- **Restarting uvicorn stops Bobby's voice agent.** Tap **Stop**, then **Start** on Bobby's screen to get it back.
+  Messages and photos live in memory and reset on restart.
+- MCP tools: `https://<tunnel>/mcp` with `Authorization: Bearer <MCP_TOKEN>`. Browse them with
+  `npx @modelcontextprotocol/inspector` (transport: Streamable HTTP).
+- `PHOTO_ROTATE_CCW` (default `90`) turns camera photos upright. Change it if the camera is mounted differently.
+- Stop everything with Ctrl+C in both terminals.
+- Checks: `uv run pytest && uv run ruff check src && uv run mypy src`
+
+### Firmware (Person A)
+Toolchain is the pinned ESP-IDF from `mosaico-BotStation`. Bootstrap also applies the third-party patches,
+including the PSRAM DMA fix that stops the screen freezing. Re-run it after every pull.
+```sh
+cd firmware/mosaico-BotStation
+python3 scripts/bootstrap.py --install-idf     # first time ~1.7 GB; later runs only reapply patches
+cp sdkconfig.local.example sdkconfig.local     # gitignored, see below
+bash scripts/idf.sh --preview set-target esp32s31   # first build only: it regenerates sdkconfig
+bash scripts/idf.sh build
+# download mode: power off, hold BOOT, tap POWER, release BOOT
+bash scripts/idf.sh -p /dev/cu.usbmodemXXXX flash   # about 2 minutes; it reboots by itself
+bash scripts/idf.sh -p /dev/cu.usbmodemYYYY monitor --no-reset   # the running board shows up on a different port
+```
+`sdkconfig.local` needs `CONFIG_MYBOT_BOBBY_BACKEND_URL` (the tunnel URL), `CONFIG_MYBOT_BOBBY_DEVICE_KEY`
+(same value as `API_KEY`) and `CONFIG_MYBOT_BOBBY_DEVICE_ID` (`bobby-01`). The URL is compiled in, so a new
+tunnel means rebuild + reflash. UI previews without the board: `bash tests/ui/run_ui_tests.sh`.
+If `.tools/` already exists in another checkout, symlink it: it contains absolute paths.
+Recovery: the official web flasher at https://mosaico.ai/en/firmware restores Vibe Mode.
 
 ---
 
