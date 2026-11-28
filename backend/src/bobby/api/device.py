@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict
 
 from bobby.api.deps import StateDep, require_device_key
+from bobby.api.schemas import RtcJoin
 from bobby.domain.contract import DeviceId, SyncRequest, SyncResponse
 from bobby.domain.persona import compose
-from bobby.services.tokens import client_token, whip_credentials
+from bobby.services.tokens import whip_credentials
 
 router = APIRouter(tags=["device"], dependencies=[Depends(require_device_key)])
 
@@ -26,13 +27,6 @@ class SessionStopRequest(BaseModel):
     reason: Literal["user_requested", "device_hangup", "timeout", "error"] = "user_requested"
 
 
-class RtcCredentials(BaseModel):
-    app_id: str
-    channel: str
-    uid: str
-    token: str
-
-
 class WhipEndpoint(BaseModel):
     url: str
     token: str
@@ -46,7 +40,7 @@ class Conversation(BaseModel):
     channel: str
     device_id: str
     status: Literal["started"] = "started"
-    rtc: RtcCredentials
+    rtc: RtcJoin
     whip: WhipEndpoint
 
 
@@ -78,12 +72,7 @@ async def start_session(request: SessionStartRequest, state: StateDep) -> Sessio
             local_uid=uid,
             channel=channel,
             device_id=request.device_id,
-            rtc=RtcCredentials(
-                app_id=settings.agora_app_id,
-                channel=channel,
-                uid=uid,
-                token=client_token(settings.agora_app_id, certificate, channel, uid),
-            ),
+            rtc=RtcJoin.issue(settings, uid),
             whip=WhipEndpoint(url=whip.url, token=whip.token),
         )
     )

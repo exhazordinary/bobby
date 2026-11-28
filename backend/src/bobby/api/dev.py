@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, model_validator
 
 from bobby.api.deps import StateDep, require_family_token
+from bobby.api.schemas import RtcJoin
 from bobby.domain.effects import FamilyChanged, PromptChanged
+from bobby.domain.persona import compose
 
 router = APIRouter(
     prefix="/family/{token}/dev", tags=["dev"], dependencies=[Depends(require_family_token)]
@@ -42,3 +44,10 @@ async def change_clock(change: ClockChange, state: StateDep) -> ClockState:
 @router.post("/reset", status_code=status.HTTP_204_NO_CONTENT)
 async def reset(state: StateDep) -> None:
     state.hub.reset()
+
+
+@router.post("/bobby")
+async def be_bobby(state: StateDep) -> RtcJoin:
+    settings = state.settings
+    await state.voice.start(settings.device_id, compose(state.hub.care_view()))
+    return RtcJoin.issue(settings, settings.device_rtc_uid)

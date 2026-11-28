@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Bobby Family</title>
+<script src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.9/AgoraRTC_N-production.js" integrity="sha384-Qs9FiOQ2W7uHpqsCgOvkWGtIkVwMN4FCnMcOE0Wp0RdGw1kk0BON1p6phuDG4ImM" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #f6f3ee; --card: #ffffff; --ink: #1f2328; --muted: #6b6f76; --line: #e7e2da;
+    --ok: #2f9e5b; --warn: #e69a1c; --bad: #d64545; --accent: #3b6fd8; --accent-ink: #ffffff;
+    --soft: #f1ede6; --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --card: #1e2125; --ink: #eceef1; --muted: #9aa0a8; --line: #2c3036;
+      --soft: #262a2f; --accent: #6f98ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; display: grid; gap: 14px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 22px; margin: 4px 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .status { display: flex; gap: 14px; align-items: center; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; background: var(--ok); flex: none; }
+  .dot.nudging, .dot.amber { background: var(--warn); }
+  .dot.red { background: var(--bad); }
+  .dot.pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.25); opacity: .6; } }
+  .headline { font-size: 19px; font-weight: 650; }
+  button {
+    font: inherit; border: 0; border-radius: 12px; padding: 12px 16px; cursor: pointer;
+    background: var(--soft); color: var(--ink);
+  }
+  button.primary { background: var(--accent); color: var(--accent-ink); font-weight: 650; width: 100%; font-size: 18px; }
+  button.danger { background: var(--bad); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .banner { background: var(--warn); color: #1f1300; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  li { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+  .chip { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+  .chip.done { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .chip.due { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+  .chip.missed { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+  form { display: flex; gap: 8px; }
+  input {
+    flex: 1; min-width: 0; font: inherit; padding: 11px 12px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .bubble { padding: 9px 12px; border-radius: 14px; background: var(--soft); max-width: 85%; }
+  .bubble.from-elder { background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+  .messages li { display: block; }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .photos figure { margin: 0; }
+  .photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; background: var(--soft); }
+  .photos figcaption { font-size: 13px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .empty { color: var(--muted); font-size: 14px; }
+  #dev { display: none; }
+  .conn { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Bobby</h1>
+    <span class="meta conn" id="conn">connecting…</span>
+  </header>
+
+  <section class="card">
+    <div class="status">
+      <div class="dot" id="dot"></div>
+      <div>
+        <div class="headline" id="headline">Loading…</div>
+        <div class="meta" id="reason"></div>
+        <div class="meta" id="last"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="banner" id="request" hidden></div>
+    <button class="primary" id="call">Call</button>
+    <p class="meta" id="call-note"></p>
+  </section>
+
+  <section class="card">
+    <h2>Today</h2>
+    <ul id="routines"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Messages</h2>
+    <form id="message-form">
+      <input id="message" maxlength="200" placeholder="Write a message" autocomplete="off" required>
+      <button type="submit">Send</button>
+    </form>
+    <ul class="messages" id="messages" style="margin-top:12px"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Photos</h2>
+    <div class="photos" id="photos"></div>
+  </section>
+
+  <section class="card">
+    <h2>Timeline</h2>
+    <ul id="facts"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Birthday surprise</h2>
+    <form id="birthday-form">
+      <input id="birthday" maxlength="40" placeholder="Name on the cake" required>
+      <button type="submit">Send cake</button>
+    </form>
+  </section>
+
+  <section class="card" id="dev">
+    <h2>Demo controls</h2>
+    <div class="row">
+      <button data-jump="30">+30 min</button>
+      <button data-jump="180">+3 h</button>
+      <button data-set="08:00">08:00</button>
+      <button data-set="09:00">09:00</button>
+      <button data-set="13:00">13:00</button>
+      <button id="reset">Reset</button>
+      <button id="be-bobby">Be Bobby (laptop voice)</button>
+    </div>
+    <p class="meta" id="dev-note"></p>
+  </section>
+</main>
+<script>
+"use strict";
+const token = location.pathname.split("/").filter(Boolean)[1];
+const base = `/family/${token}`;
+const dev = new URLSearchParams(location.search).has("dev");
+const $ = (id) => document.getElementById(id);
+
+const HEADLINES = {
+  ok: (s) => `${s.elder} is doing fine`,
+  nudging: (s) => `Bobby is checking on ${s.elder}`,
+  amber: (s) => `No response from ${s.elder}`,
+  red: (s) => `${s.elder} needs a check-in`,
+};
+const FACT_LABELS = {
+  blow: "Blew on Bobby", shake: "Shook Bobby", held: "Held Bobby", "touch:head": "Patted Bobby",
+  "touch:body": "Tickled Bobby", "touch:envelope": "Opened your letter", "touch:cake": "Touched the cake",
+  face_down: "Said goodnight", face_up: "Picked Bobby up", pir: "Walked past Bobby",
+  "light:on": "Turned the lights on", "light:off": "Turned the lights off",
+  "button:left": "Pressed “I'm okay”", "button:right": "Asked to call you", photo_taken: "Showed Bobby a photo",
+};
+const ROUTINE_STATES = { pending: "later", due: "waiting", done: "done", missed: "missed" };
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((c) => c !== null && c !== undefined));
+  return node;
+}
+
+function list(target, items, render, emptyText) {
+  target.replaceChildren(...(items.length ? items.map(render) : [el("li", { className: "empty", textContent: emptyText })]));
+}
+
+let latest = null;
+
+function render(s) {
+  latest = s;
+  $("title").textContent = `Bobby · ${s.elder}`;
+  $("dot").className = `dot ${s.alert}${s.alert === "ok" ? "" : " pulse"}`;
+  $("headline").textContent = HEADLINES[s.alert](s);
+  $("reason").textContent = `${s.alert_reason} · Bobby time ${s.pet_time}${s.asleep ? " · asleep" : ""}`;
+  $("last").textContent = s.last_fact
+    ? `Last sign: ${FACT_LABELS[s.last_fact.source] || s.last_fact.kind} at ${s.last_fact.at}`
+    : "No activity yet today";
+
+  const request = $("request");
+  request.hidden = s.call !== "requested";
+  request.textContent = `${s.elder} wants to talk to you`;
+  if (!rtc) $("call").textContent = `Call ${s.elder}`;
+  $("call-note").textContent = s.voice ? "Bobby is listening" : "Bobby's voice is resting";
+
+  list($("routines"), s.routines, (r) =>
+    el("li", {}, el("span", { textContent: `${r.due} · ${r.label}` }),
+      el("span", { className: `chip ${r.state}`, textContent: r.done_at ? `done ${r.done_at}` : ROUTINE_STATES[r.state] })),
+    "No routines today");
+
+  list($("messages"), s.messages, (m) => {
+    const fromElder = m.direction === "to_family";
+    const meta = fromElder ? `${m.sender} · ${m.at}` : `You · ${m.at} · ${m.read ? "read" : "delivered"}`;
+    return el("li", {}, el("div", { className: `bubble${fromElder ? " from-elder" : ""}`, textContent: m.text }),
+      el("div", { className: "meta", textContent: meta }));
+  }, "No messages yet");
+
+  const photos = s.photos.map((p) => el("figure", {},
+    el("img", { src: `${base}/photos/${encodeURIComponent(p.id)}`, alt: p.caption || "Photo from Bobby", loading: "lazy" }),
+    el("figcaption", { textContent: `${p.at}${p.caption ? " · " + p.caption : ""}` })));
+  $("photos").replaceChildren(...(photos.length ? photos : [el("p", { className: "empty", textContent: "No photos yet" })]));
+
+  list($("facts"), s.facts, (f) =>
+    el("li", {}, el("span", { textContent: FACT_LABELS[f.source] || f.kind }), el("span", { className: "meta", textContent: f.at })),
+    "Nothing yet");
+}
+
+function connect(attempt = 0) {
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  const socket = new WebSocket(`${scheme}://${location.host}${base}/ws`);
+  socket.onopen = () => { attempt = 0; $("conn").textContent = "live"; };
+  socket.onmessage = (event) => render(JSON.parse(event.data));
+  socket.onclose = () => {
+    $("conn").textContent = "reconnecting…";
+    setTimeout(() => connect(attempt + 1), Math.min(1000 * 2 ** attempt, 15000));
+  };
+}
+
+async function post(path, body) {
+  const response = await fetch(`${base}${path}`, {
+    method: "POST",
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) throw new Error(`${path} failed: ${response.status}`);
+  return response.status === 204 || response.status === 202 ? null : response.json();
+}
+
+AgoraRTC.setLogLevel(2);
+let rtc = null;
+
+async function join(credentials) {
+  const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+  client.on("user-published", async (user, mediaType) => {
+    await client.subscribe(user, mediaType);
+    if (mediaType === "audio") user.audioTrack.play();
+  });
+  await client.join(credentials.app_id, credentials.channel, credentials.token, credentials.uid);
+  const mic = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true });
+  await client.publish([mic]);
+  return { client, mic };
+}
+
+async function leave() {
+  if (!rtc) return;
+  const { client, mic, endpoint } = rtc;
+  rtc = null;
+  mic.close();
+  await client.leave();
+  if (endpoint) await post(endpoint);
+}
+
+$("call").addEventListener("click", async () => {
+  const button = $("call");
+  button.disabled = true;
+  try {
+    if (rtc) {
+      await leave();
+      button.className = "primary";
+      button.textContent = latest ? `Call ${latest.elder}` : "Call";
+    } else {
+      rtc = { ...(await join(await post("/call/start"))), endpoint: "/call/end" };
+      button.className = "primary danger";
+      button.textContent = "Hang up";
+    }
+  } catch (error) {
+    console.error(error);
+    $("call-note").textContent = "Call failed. Check the microphone permission and try again.";
+    await post("/call/end").catch(() => {});
+    rtc = null;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("message-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("message");
+  await post("/message", { text: input.value });
+  input.value = "";
+});
+
+$("birthday-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await post("/birthday", { name: $("birthday").value });
+  $("birthday").value = "";
+});
+
+if (dev) {
+  $("dev").style.display = "block";
+  document.querySelectorAll("[data-jump]").forEach((b) => b.addEventListener("click", () =>
+    post("/dev/clock", { jump_minutes: Number(b.dataset.jump) })));
+  document.querySelectorAll("[data-set]").forEach((b) => b.addEventListener("click", () =>
+    post("/dev/clock", { set_to: b.dataset.set })));
+  $("reset").addEventListener("click", () => post("/dev/reset"));
+  $("be-bobby").addEventListener("click", async () => {
+    const button = $("be-bobby");
+    button.disabled = true;
+    try {
+      if (rtc) {
+        await leave();
+        button.textContent = "Be Bobby (laptop voice)";
+      } else {
+        rtc = { ...(await join(await post("/dev/bobby"))), endpoint: null };
+        button.textContent = "Stop being Bobby";
+        $("dev-note").textContent = "This laptop is Bobby's mic and speaker. Talk to Bobby now.";
+      }
+    } catch (error) {
+      console.error(error);
+      $("dev-note").textContent = `Could not start Bobby's voice: ${error.message}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+connect();
+</script>
+</body>
+</html>

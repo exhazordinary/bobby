@@ -13,22 +13,29 @@ from bobby.domain.care import CareEngine
 from bobby.domain.clock import BobbyClock
 from bobby.domain.contract import (
     Alert,
+    BirthdayCommand,
+    Blow,
     Button,
+    CallEndedCommand,
     Command,
+    DeliverCommand,
     DeviceEvent,
     DeviceStatus,
     Emote,
     EmoteCommand,
+    IncomingCallCommand,
     Mode,
     Pending,
     Pir,
     TakePhotoCommand,
+    Touch,
 )
 from bobby.domain.effects import Effect, FamilyChanged, PromptChanged, Push, Say
 from bobby.domain.facts import Fact, fact_from_event
 from bobby.domain.persona import CareView
 from bobby.domain.routines import RoutineBook, default_routines
 from bobby.services.snapshot import (
+    CallState,
     FactItem,
     FamilySnapshot,
     MessageItem,
@@ -91,6 +98,8 @@ class Hub:
         self.routines = RoutineBook(default_routines(self.elder), now.date(), family=self.family)
         self.facts: deque[Fact] = deque(maxlen=FACT_LOG_SIZE)
         self.messages: deque[Message] = deque(maxlen=MESSAGE_LOG_SIZE)
+        self.birthday: str | None = None
+        self.call: CallState = "idle"
         self._commands.clear()
         self._greeted_at: float | None = None
 
@@ -140,6 +149,28 @@ class Hub:
         self.dispatch([FamilyChanged()])
         return message
 
+    def message_elder(self, text: str) -> Message:
+        message = Message("to_elder", self.family, text, self.clock.now())
+        self.messages.append(message)
+        self.dispatch([Push(DeliverCommand(sender=self.family)), FamilyChanged(), PromptChanged()])
+        return message
+
+    @property
+    def unread(self) -> Message | None:
+        return next((m for m in self.messages if m.direction == "to_elder" and not m.read), None)
+
+    def start_birthday(self, name: str) -> None:
+        self.birthday = name
+        self.dispatch([Push(BirthdayCommand(name=name)), FamilyChanged()])
+
+    def call_started(self) -> None:
+        self.call = "active"
+        self.dispatch([Push(IncomingCallCommand(sender=self.family)), FamilyChanged()])
+
+    def call_ended(self) -> None:
+        self.call = "idle"
+        self.dispatch([Push(CallEndedCommand()), FamilyChanged()])
+
     def push(self, command: Command) -> None:
         self._commands.append(command)
 
@@ -154,7 +185,7 @@ class Hub:
             mode=Mode.SLEEPING if self.care.asleep else Mode.AWAKE,
             pet_time=self.clock.now().strftime("%H:%M"),
             pending=Pending(
-                message=False,
+                message=self.unread is not None,
                 checkin=self.care.alert is not Alert.OK or self.routines.any_due,
             ),
         )
@@ -168,9 +199,10 @@ class Hub:
             asleep=self.care.asleep,
             last_fact=self.care.last_fact,
             routines=self.routines.view(),
+            unread_message=self.unread is not None,
         )
 
-    def snapshot(self) -> FamilySnapshot:
+    def snapshot(self, voice: bool = False) -> FamilySnapshot:
         care = self.care
         return FamilySnapshot(
             elder=self.elder,
@@ -192,6 +224,9 @@ class Hub:
                 for s in self.routines.statuses
             ],
             messages=[m.item() for m in reversed(self.messages)][:SNAPSHOT_MESSAGES],
+            call=self.call,
+            birthday=self.birthday,
+            voice=voice,
         )
 
     def dispatch(self, effects: Iterable[Effect]) -> None:
@@ -214,9 +249,27 @@ class Hub:
             case Button(id="left", action="press"):
                 return [Say(lines.im_okay(self.elder, self.family))]
             case Button(id="right", action="hold"):
-                return [Say(lines.call_requested(self.family))]
+                if self.call == "idle":
+                    self.call = "requested"
+                return [Say(lines.call_requested(self.family)), FamilyChanged()]
+            case Touch(zone="envelope"):
+                return self._read_unread()
+            case Blow() if self.birthday:
+                name, self.birthday = self.birthday, None
+                return [Say(lines.birthday(name)), Push(TakePhotoCommand()), FamilyChanged()]
             case _:
                 return []
+
+    def _read_unread(self) -> list[Effect]:
+        message = self.unread
+        if message is None:
+            return []
+        message.read = True
+        return [
+            Say(lines.message_intro(message.sender, message.text)),
+            FamilyChanged(),
+            PromptChanged(),
+        ]
 
     def _may_greet(self) -> bool:
         now = self._monotonic()

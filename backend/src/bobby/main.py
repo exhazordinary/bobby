@@ -7,7 +7,7 @@ from datetime import date, datetime
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from bobby.api import dev, device, health
+from bobby.api import dev, device, family, health
 from bobby.config import Settings
 from bobby.domain.clock import BobbyClock
 from bobby.domain.persona import compose
@@ -49,9 +49,7 @@ def build_state(settings: Settings, voice: VoicePort, clock: BobbyClock | None) 
         hub.outbox,
         voice,
         bus,
-        snapshot=lambda: (
-            hub.snapshot().model_copy(update={"voice": voice.active}).model_dump(mode="json")
-        ),
+        snapshot=lambda: hub.snapshot(voice=voice.active).model_dump(mode="json"),
         prompt=lambda: compose(hub.care_view()),
     )
     return AppState(
@@ -100,6 +98,8 @@ def create_app(
     app.add_exception_handler(VoiceError, voice_error_handler)
     app.include_router(health.router)
     app.include_router(device.router)
+    app.include_router(family.router)
+    app.include_router(family.socket_router)
     if settings.dev_mode:
         app.include_router(dev.router)
     app.mount("/", mcp_asgi_app(state.mcp, settings))
