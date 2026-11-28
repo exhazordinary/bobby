@@ -11,10 +11,11 @@ from bobby.api import dev, device, health
 from bobby.config import Settings
 from bobby.domain.clock import BobbyClock
 from bobby.domain.persona import compose
+from bobby.services.agora_voice import AgoraVoice
 from bobby.services.family_bus import FamilyBus
 from bobby.services.hub import Hub, UnknownDeviceError
 from bobby.services.runner import EffectRunner
-from bobby.services.voice import OfflineVoice, VoicePort
+from bobby.services.voice import VoiceError, VoicePort
 from bobby.state import AppState
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,13 @@ def error_response(status_code: int, code: str, message: str) -> JSONResponse:
 
 async def unknown_device_handler(_: Request, exc: Exception) -> JSONResponse:
     return error_response(status.HTTP_404_NOT_FOUND, "DEVICE_NOT_FOUND", f"unknown device {exc}")
+
+
+async def voice_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    logger.error("voice unavailable: %s", exc)
+    return error_response(
+        status.HTTP_503_SERVICE_UNAVAILABLE, "VOICE_UNAVAILABLE", "Bobby's voice is unavailable"
+    )
 
 
 def build_state(settings: Settings, voice: VoicePort, clock: BobbyClock | None) -> AppState:
@@ -69,6 +77,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await state.voice.aclose()
 
 
 def create_app(
@@ -79,8 +88,9 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(title="Bobby", version="0.1.0", lifespan=lifespan)
-    app.state.bobby = build_state(settings, voice or OfflineVoice(), clock)
+    app.state.bobby = build_state(settings, voice or AgoraVoice(settings), clock)
     app.add_exception_handler(UnknownDeviceError, unknown_device_handler)
+    app.add_exception_handler(VoiceError, voice_error_handler)
     app.include_router(health.router)
     app.include_router(device.router)
     if settings.dev_mode:

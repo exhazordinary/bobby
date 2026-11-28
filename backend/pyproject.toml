@@ -44,4 +44,7 @@ mypy_path = "src"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-filterwarnings = ["ignore:Valid config keys have changed in V2:UserWarning"]
+filterwarnings = [
+    "ignore:Valid config keys have changed in V2:UserWarning",
+    "ignore::pydantic.warnings.PydanticDeprecatedSince20",
+]
