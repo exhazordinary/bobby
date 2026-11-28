@@ -1,22 +1,31 @@
 import asyncio
+import time
 from collections import deque
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from bobby.config import Settings
+from bobby.domain import lines
+from bobby.domain.care import CareEngine
 from bobby.domain.clock import BobbyClock
 from bobby.domain.contract import (
     Alert,
+    Button,
     Command,
     DeviceEvent,
     DeviceStatus,
     Mode,
     Pending,
+    Pir,
 )
-from bobby.domain.effects import Effect, FamilyChanged, Push
+from bobby.domain.effects import Effect, FamilyChanged, PromptChanged, Push, Say
 from bobby.domain.facts import Fact, fact_from_event
+from bobby.domain.persona import CareView
+from bobby.services.snapshot import FactItem, FamilySnapshot, alert_reason
 
 FACT_LOG_SIZE = 200
+SNAPSHOT_FACTS = 30
 COMMAND_QUEUE_SIZE = 50
+GREETING_COOLDOWN_SECONDS = 600.0
 
 
 class UnknownDeviceError(LookupError):
@@ -24,23 +33,57 @@ class UnknownDeviceError(LookupError):
 
 
 class Hub:
-    def __init__(self, settings: Settings, clock: BobbyClock) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        clock: BobbyClock,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
         self.settings = settings
         self.clock = clock
-        self.facts: deque[Fact] = deque(maxlen=FACT_LOG_SIZE)
         self.outbox: asyncio.Queue[Effect] = asyncio.Queue()
+        self._monotonic = monotonic
         self._commands: deque[Command] = deque(maxlen=COMMAND_QUEUE_SIZE)
+        self._init_state()
+
+    def _init_state(self) -> None:
+        self.care = CareEngine(self.clock.now(), elder=self.settings.elder_name)
+        self.facts: deque[Fact] = deque(maxlen=FACT_LOG_SIZE)
+        self._commands.clear()
+        self._greeted_at: float | None = None
+
+    @property
+    def elder(self) -> str:
+        return self.settings.elder_name
+
+    @property
+    def family(self) -> str:
+        return self.settings.family_name
 
     def ensure_device(self, device_id: str) -> None:
         if device_id != self.settings.device_id:
             raise UnknownDeviceError(device_id)
 
+    def reset(self) -> None:
+        self._init_state()
+        self.dispatch([FamilyChanged(), PromptChanged()])
+
     def ingest(self, events: Sequence[DeviceEvent]) -> None:
         now = self.clock.now()
-        recorded = [fact for event in events if (fact := fact_from_event(event, now))]
-        self.facts.extend(recorded)
-        if recorded:
-            self.dispatch([FamilyChanged()])
+        effects: list[Effect] = []
+        for event in events:
+            effects.extend(self._react(event))
+            fact = fact_from_event(event, now)
+            if fact is not None:
+                effects.extend(self.record(fact))
+        self.dispatch(effects)
+
+    def record(self, fact: Fact) -> list[Effect]:
+        self.facts.append(fact)
+        return [*self.care.observe(fact), FamilyChanged()]
+
+    def tick(self) -> None:
+        self.dispatch(self.care.tick(self.clock.now()))
 
     def push(self, command: Command) -> None:
         self._commands.append(command)
@@ -52,15 +95,62 @@ class Hub:
 
     def status(self) -> DeviceStatus:
         return DeviceStatus(
-            alert=Alert.OK,
-            mode=Mode.AWAKE,
+            alert=self.care.alert,
+            mode=Mode.SLEEPING if self.care.asleep else Mode.AWAKE,
             pet_time=self.clock.now().strftime("%H:%M"),
-            pending=Pending(message=False, checkin=False),
+            pending=Pending(message=False, checkin=self.care.alert is not Alert.OK),
+        )
+
+    def care_view(self) -> CareView:
+        return CareView(
+            now=self.clock.now(),
+            elder=self.elder,
+            family=self.family,
+            alert=self.care.alert,
+            asleep=self.care.asleep,
+            last_fact=self.care.last_fact,
+        )
+
+    def snapshot(self) -> FamilySnapshot:
+        care = self.care
+        return FamilySnapshot(
+            elder=self.elder,
+            family=self.family,
+            pet_time=self.clock.now().strftime("%H:%M"),
+            alert=care.alert,
+            alert_reason=alert_reason(care.alert, self.elder, care.last_activity),
+            asleep=care.asleep,
+            last_fact=FactItem.of(care.last_fact) if care.last_fact else None,
+            facts=[FactItem.of(fact) for fact in reversed(self.facts)][:SNAPSHOT_FACTS],
         )
 
     def dispatch(self, effects: Iterable[Effect]) -> None:
+        markers: set[Effect] = set()
         for effect in effects:
-            if isinstance(effect, Push):
-                self.push(effect.command)
-            else:
-                self.outbox.put_nowait(effect)
+            match effect:
+                case Push(command=command):
+                    self.push(command)
+                case FamilyChanged() | PromptChanged():
+                    if effect not in markers:
+                        markers.add(effect)
+                        self.outbox.put_nowait(effect)
+                case Say():
+                    self.outbox.put_nowait(effect)
+
+    def _react(self, event: DeviceEvent) -> list[Effect]:
+        match event:
+            case Pir() if self._may_greet():
+                return [Say(lines.greeting(self.elder))]
+            case Button(id="left", action="press"):
+                return [Say(lines.im_okay(self.elder, self.family))]
+            case Button(id="right", action="hold"):
+                return [Say(lines.call_requested(self.family))]
+            case _:
+                return []
+
+    def _may_greet(self) -> bool:
+        now = self._monotonic()
+        if self._greeted_at is not None and now - self._greeted_at < GREETING_COOLDOWN_SECONDS:
+            return False
+        self._greeted_at = now
+        return True

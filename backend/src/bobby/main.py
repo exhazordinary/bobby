@@ -1,13 +1,25 @@
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
 from datetime import date, datetime
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from bobby.api import device, health
+from bobby.api import dev, device, health
 from bobby.config import Settings
 from bobby.domain.clock import BobbyClock
+from bobby.domain.persona import compose
+from bobby.services.family_bus import FamilyBus
 from bobby.services.hub import Hub, UnknownDeviceError
+from bobby.services.runner import EffectRunner
+from bobby.services.voice import OfflineVoice, VoicePort
 from bobby.state import AppState
+
+logger = logging.getLogger(__name__)
+
+TICK_SECONDS = 1.0
 
 
 def error_response(status_code: int, code: str, message: str) -> JSONResponse:
@@ -18,18 +30,59 @@ async def unknown_device_handler(_: Request, exc: Exception) -> JSONResponse:
     return error_response(status.HTTP_404_NOT_FOUND, "DEVICE_NOT_FOUND", f"unknown device {exc}")
 
 
-def build_state(settings: Settings) -> AppState:
-    clock = BobbyClock(
+def build_state(settings: Settings, voice: VoicePort, clock: BobbyClock | None) -> AppState:
+    clock = clock or BobbyClock(
         datetime.combine(date.today(), settings.clock_start), speed=settings.clock_speed
     )
-    return AppState(settings=settings, hub=Hub(settings, clock))
+    hub = Hub(settings, clock)
+    bus = FamilyBus()
+    runner = EffectRunner(
+        hub.outbox,
+        voice,
+        bus,
+        snapshot=lambda: hub.snapshot().model_dump(mode="json"),
+        prompt=lambda: compose(hub.care_view()),
+    )
+    return AppState(settings=settings, hub=hub, voice=voice, bus=bus, runner=runner)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+async def tick_forever(state: AppState) -> None:
+    while True:
+        try:
+            state.hub.tick()
+            await state.runner.flush_prompt()
+        except Exception:
+            logger.exception("care tick failed")
+        await asyncio.sleep(TICK_SECONDS)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    state: AppState = app.state.bobby
+    tasks = [
+        asyncio.create_task(state.runner.run(), name="effects"),
+        asyncio.create_task(tick_forever(state), name="care-ticker"),
+    ]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    voice: VoicePort | None = None,
+    clock: BobbyClock | None = None,
+) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="Bobby", version="0.1.0")
-    app.state.bobby = build_state(settings)
+    app = FastAPI(title="Bobby", version="0.1.0", lifespan=lifespan)
+    app.state.bobby = build_state(settings, voice or OfflineVoice(), clock)
     app.add_exception_handler(UnknownDeviceError, unknown_device_handler)
     app.include_router(health.router)
     app.include_router(device.router)
+    if settings.dev_mode:
+        app.include_router(dev.router)
     return app

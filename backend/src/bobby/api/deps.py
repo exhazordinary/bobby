@@ -23,3 +23,9 @@ def require_device_key(
     expected = state.settings.api_key.get_secret_value()
     if key is None or not compare_digest(key.encode(), expected.encode()):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid device key")
+
+
+def require_family_token(token: str, state: StateDep) -> None:
+    expected = state.settings.family_token.get_secret_value()
+    if not compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not found")
