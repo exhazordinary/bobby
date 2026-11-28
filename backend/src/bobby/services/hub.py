@@ -287,7 +287,11 @@ class Hub:
                 return self._read_unread()
             case Blow() if self.birthday:
                 name, self.birthday = self.birthday, None
-                return [Say(lines.birthday(name)), Push(TakePhotoCommand()), FamilyChanged()]
+                return [
+                    Say(lines.birthday(name), urgent=True),
+                    Push(TakePhotoCommand()),
+                    FamilyChanged(),
+                ]
             case _:
                 return []
 
@@ -297,7 +301,7 @@ class Hub:
             return []
         message.read = True
         return [
-            Say(lines.message_intro(message.sender, message.text)),
+            Say(lines.message_intro(message.sender, message.text), urgent=True),
             FamilyChanged(),
             PromptChanged(),
         ]

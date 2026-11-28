@@ -129,10 +129,14 @@ class AgoraVoice:
         async with self._lock:
             await self._stop_current()
 
-    async def say(self, text: str) -> None:
+    async def say(self, text: str, urgent: bool = False) -> None:
         session = self.require_session()
         try:
-            await session.say(clip_utf8(text, SAY_LIMIT_BYTES), priority="APPEND")
+            await session.say(
+                clip_utf8(text, SAY_LIMIT_BYTES),
+                priority="INTERRUPT" if urgent else "APPEND",
+                interruptable=False,
+            )
         except AGORA_ERRORS as exc:
             raise VoiceError(f"say failed: {describe(exc)}") from exc
 

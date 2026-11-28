@@ -46,8 +46,8 @@ class EffectRunner:
     async def handle(self, effect: Effect) -> None:
         try:
             match effect:
-                case Say(text=text):
-                    await self._speak(text)
+                case Say(text=text, urgent=urgent):
+                    await self._speak(text, urgent)
                 case FamilyChanged():
                     await self._bus.broadcast(self._snapshot())
                 case PromptChanged():
@@ -68,8 +68,8 @@ class EffectRunner:
         self._prompt_sent_at = now
         await self._voice.update_prompt(self._prompt())
 
-    async def _speak(self, text: str) -> None:
+    async def _speak(self, text: str, urgent: bool) -> None:
         if not self._voice.active:
             logger.info("voice inactive, not saying: %s", text)
             return
-        await self._voice.say(text)
+        await self._voice.say(text, urgent)

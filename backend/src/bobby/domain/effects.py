@@ -6,6 +6,7 @@ from bobby.domain.contract import Command
 @dataclass(frozen=True, slots=True)
 class Say:
     text: str
+    urgent: bool = False
 
 
 @dataclass(frozen=True, slots=True)

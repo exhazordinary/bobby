@@ -20,7 +20,7 @@ class VoicePort(Protocol):
 
     async def stop(self) -> None: ...
 
-    async def say(self, text: str) -> None: ...
+    async def say(self, text: str, urgent: bool = False) -> None: ...
 
     async def update_prompt(self, prompt: str) -> None: ...
 
@@ -38,7 +38,7 @@ class OfflineVoice:
     async def stop(self) -> None:
         return None
 
-    async def say(self, text: str) -> None:
+    async def say(self, text: str, urgent: bool = False) -> None:
         raise VoiceError("voice is offline")
 
     async def update_prompt(self, prompt: str) -> None:
