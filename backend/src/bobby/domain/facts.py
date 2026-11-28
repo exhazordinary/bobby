@@ -10,7 +10,6 @@ from bobby.domain.contract import (
     FaceUp,
     Held,
     Light,
-    PhotoTaken,
     Pir,
     Shake,
     Touch,
@@ -40,6 +39,10 @@ class Fact:
     confirms: bool = False
 
 
+def photo_fact(at: datetime) -> Fact:
+    return Fact(FactKind.PHOTO, at, "photo", confirms=True)
+
+
 def fact_from_event(event: DeviceEvent, at: datetime) -> Fact | None:
     match event:
         case Blow() | Shake() | Held():
@@ -60,7 +63,5 @@ def fact_from_event(event: DeviceEvent, at: datetime) -> Fact | None:
             return Fact(FactKind.IM_OKAY, at, "button:left", confirms=True)
         case Button(id="right", action="hold"):
             return Fact(FactKind.CALL_FAMILY, at, "button:right")
-        case PhotoTaken():
-            return Fact(FactKind.PHOTO, at, event.type, confirms=True)
         case _:
             return None

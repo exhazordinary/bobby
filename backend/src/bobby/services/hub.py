@@ -3,7 +3,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
@@ -31,7 +31,7 @@ from bobby.domain.contract import (
     Touch,
 )
 from bobby.domain.effects import Effect, FamilyChanged, PromptChanged, Push, Say
-from bobby.domain.facts import Fact, fact_from_event
+from bobby.domain.facts import Fact, fact_from_event, photo_fact
 from bobby.domain.persona import CareView
 from bobby.domain.routines import RoutineBook, default_routines
 from bobby.services.snapshot import (
@@ -39,6 +39,7 @@ from bobby.services.snapshot import (
     FactItem,
     FamilySnapshot,
     MessageItem,
+    PhotoItem,
     RoutineItem,
     alert_reason,
 )
@@ -47,6 +48,7 @@ FACT_LOG_SIZE = 200
 SNAPSHOT_FACTS = 30
 SNAPSHOT_MESSAGES = 20
 MESSAGE_LOG_SIZE = 50
+PHOTO_LOG_SIZE = 12
 COMMAND_QUEUE_SIZE = 50
 GREETING_COOLDOWN_SECONDS = 600.0
 
@@ -78,6 +80,17 @@ class Message:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class Photo:
+    id: str
+    jpeg: bytes
+    at: datetime
+    caption: str | None = None
+
+    def item(self) -> PhotoItem:
+        return PhotoItem(id=self.id, at=f"{self.at:%H:%M}", caption=self.caption)
+
+
 class Hub:
     def __init__(
         self,
@@ -98,6 +111,7 @@ class Hub:
         self.routines = RoutineBook(default_routines(self.elder), now.date(), family=self.family)
         self.facts: deque[Fact] = deque(maxlen=FACT_LOG_SIZE)
         self.messages: deque[Message] = deque(maxlen=MESSAGE_LOG_SIZE)
+        self.photos: deque[Photo] = deque(maxlen=PHOTO_LOG_SIZE)
         self.birthday: str | None = None
         self.call: CallState = "idle"
         self._commands.clear()
@@ -136,6 +150,22 @@ class Hub:
     def tick(self) -> None:
         now = self.clock.now()
         self.dispatch([*self.care.tick(now), *self.routines.tick(now)])
+
+    def add_photo(self, jpeg: bytes) -> Photo:
+        photo = Photo(uuid.uuid4().hex, jpeg, self.clock.now())
+        self.photos.append(photo)
+        self.dispatch(self.record(photo_fact(photo.at)))
+        return photo
+
+    def photo(self, photo_id: str) -> Photo | None:
+        return next((p for p in self.photos if p.id == photo_id), None)
+
+    def caption_photo(self, photo_id: str, caption: str) -> None:
+        for index, photo in enumerate(self.photos):
+            if photo.id == photo_id:
+                self.photos[index] = replace(photo, caption=caption)
+                self.dispatch([Say(caption), FamilyChanged()])
+                return
 
     def request_photo(self) -> None:
         self.push(TakePhotoCommand())
@@ -224,6 +254,7 @@ class Hub:
                 for s in self.routines.statuses
             ],
             messages=[m.item() for m in reversed(self.messages)][:SNAPSHOT_MESSAGES],
+            photos=[p.item() for p in reversed(self.photos)],
             call=self.call,
             birthday=self.birthday,
             voice=voice,

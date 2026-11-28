@@ -6,12 +6,13 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Depends,
+    HTTPException,
     WebSocket,
     WebSocketDisconnect,
     WebSocketException,
     status,
 )
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, StringConstraints
 
 from bobby.api.deps import StateDep, family_token_ok, require_family_token
@@ -71,6 +72,16 @@ async def start_call(state: StateDep) -> RtcJoin:
 async def end_call(state: StateDep, background: BackgroundTasks) -> None:
     state.hub.call_ended()
     background.add_task(restart_voice, state)
+
+
+@router.get("/photos/{photo_id}")
+async def photo(photo_id: str, state: StateDep) -> Response:
+    found = state.hub.photo(photo_id)
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "photo not found")
+    return Response(
+        found.jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"}
+    )
 
 
 @router.post("/birthday", status_code=status.HTTP_202_ACCEPTED)
