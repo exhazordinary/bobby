@@ -1,0 +1,57 @@
+Copy every file in this folder into the BotStation main/ directory.
+
+main/CMakeLists.txt
+Add to SRCS: bobby_app.c bobby_backend.c bobby_events.c bobby_output.c bobby_sensing.c bobby_ui.c
+Add to REQUIRES: mosaico_module_interact
+esp_http_client and espressif__cjson are already in REQUIRES.
+
+CMakeLists.txt (project root)
+Add to EXTRA_COMPONENT_DIRS:
+third_party/esp-mosaico-bsp/components/mosaico_module_interact
+
+main/session.c
+Add #include "bobby_backend.h"
+In start_active(), replace bot_station_start_conversation(&conversation) with bobby_backend_start_conversation(&conversation).
+Change nothing else in that function.
+
+main/app_main.c
+Add #include "bobby_app.h"
+After the session_init() block, call bobby_app_start().
+
+main/usb_capture.c
+Add #include "bobby_sensing.h"
+In source_read(), after aec_processor_read_microphone_48k() fills the frame, call bobby_sensing_on_audio((const int16_t *)frame->data, samples) once per block.
+
+Camera pipeline (from camera_photo_app)
+Replace photo_store_save_jpeg() with bobby_backend_post_photo(jpeg_buffer, jpeg_size).
+Add #include "bobby_backend.h"
+
+main/ui.c
+A touch callback can call bobby_sensing_emit_touch(1) to emit a touch event.
+
+bobby_config.h
+Set BOBBY_BASE_URL to the cloudflared HTTPS URL from Person B.
+
+Build on Windows PowerShell (from the BotStation root):
+$root = "C:\Users\imran\Desktop\PROJECTS\bobby\firmware\mosaico-BotStation"
+$env:IDF_PATH = "$root\.tools\esp-idf"
+$env:IDF_TOOLS_PATH = "$root\.tools\espressif"
+$env:ESP_IDF_VERSION = "6.2.0"
+$env:IDF_SKIP_CHECK_SUBMODULES = "1"
+$env:IDF_COMPONENT_CACHE_PATH = "$root\.tools\component-cache"
+$env:IDF_COMPONENT_CONSTRAINT_FILES = "$root\scripts\component-constraints.txt"
+$env:IDF_PYTHON_ENV_PATH = "$root\.tools\espressif\python_env\idf6.2_py3.12_env"
+$env:ESP_ROM_ELF_DIR = "$root\.tools\espressif\tools\esp-rom-elfs\20260528"
+$env:PYTHONUTF8 = "1"
+$env:GIT_CONFIG_COUNT = "1"
+$env:GIT_CONFIG_KEY_0 = "core.longpaths"
+$env:GIT_CONFIG_VALUE_0 = "true"
+$env:PATH = "$root\.tools\espressif\python_env\idf6.2_py3.12_env\Scripts;$root\.tools\espressif\tools\riscv32-esp-elf\esp-16.1.0_20260609\riscv32-esp-elf\bin;$root\.tools\espressif\tools\esp-idf-configdep\0.2.3\esp-idf-configdep-0.2.3\bin;$env:PATH"
+$py = "$env:IDF_PYTHON_ENV_PATH\Scripts\python.exe"
+& $py "$root\scripts\apply_local_config.py"
+& $py "$root\.tools\esp-idf\tools\idf.py" --preview set-target esp32s31
+& $py "$root\.tools\esp-idf\tools\idf.py" build
+
+Flash in download mode; read logs over UART when the camera is attached.
+
+Build verified on this checkout: mosaico_mybot.bin generated in build/.
