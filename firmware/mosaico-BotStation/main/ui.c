@@ -4,6 +4,7 @@
 #include <string.h>
 #include <time.h>
 #include "app_state.h"
+#include "bobby_ui.h"
 #include "bsp/esp_mosaico.h"
 #include "bot_station.h"
 #include "device_power.h"
@@ -579,8 +580,6 @@ static void draw_bulb(lv_event_t *event)
     disc.border_width = 0;
     lv_draw_rect(layer, &disc, &area);
 
-    lv_draw_arc_dsc_t arc;
-    lv_draw_arc_dsc_init(&arc);
     bool animated = bulb_state == BULB_CONNECTING || bulb_state == BULB_THINKING ||
                     bulb_state == BULB_SPEAKING;
     unsigned phase = animated ? (lv_tick_get() / 160) % 12 : 0;
@@ -589,45 +588,7 @@ static void draw_bulb(lv_event_t *event)
     draw_sparkle(layer, x + 70, y + 55 - bob, 5, bulb_color);
     draw_disc(layer, x + 56, y - 76, 4, COLOR_PEACH);
     draw_disc(layer, x - 61, y + 70, 3, COLOR_PINK);
-
-    arc.center = (lv_point_t){x, y};
-    arc.radius = 30;
-    arc.start_angle = 140;
-    arc.end_angle = 400;
-    arc.width = 5;
-    arc.color = color;
-    arc.opa = LV_OPA_COVER;
-    arc.rounded = true;
-    lv_draw_arc(layer, &arc);
-
-    lv_draw_line_dsc_t line;
-    lv_draw_line_dsc_init(&line);
-    line.color = color;
-    line.width = 5;
-    line.round_start = true;
-    line.round_end = true;
-    static const int8_t segments[][4] = {
-        {-21, 18, -14, 30}, {21, 18, 14, 30},
-        {-14, 30, 14, 30}, {-13, 40, 13, 40}, {-8, 49, 8, 49},
-        {0, -43, 0, -51}, {-34, -32, -40, -38}, {34, -32, 40, -38},
-        {-43, 0, -51, 0}, {43, 0, 51, 0},
-    };
-    for (size_t i = 0; i < sizeof(segments) / sizeof(segments[0]); ++i) {
-        line.p1 = (lv_point_precise_t){x + segments[i][0], y + segments[i][1]};
-        line.p2 = (lv_point_precise_t){x + segments[i][2], y + segments[i][3]};
-        lv_draw_line(layer, &line);
-    }
-
-    draw_disc(layer, x - 18, y + 8, 4, COLOR_PINK);
-    draw_disc(layer, x + 18, y + 8, 4, COLOR_PINK);
-    draw_disc(layer, x - 9, y - 2, 2, bulb_color);
-    draw_disc(layer, x + 9, y - 2, 2, bulb_color);
-    arc.center = (lv_point_t){x, y + 4};
-    arc.radius = 7;
-    arc.width = 2;
-    arc.start_angle = bulb_state == BULB_ERROR ? 200 : 20;
-    arc.end_angle = bulb_state == BULB_ERROR ? 340 : 160;
-    lv_draw_arc(layer, &arc);
+    bobby_ui_draw_mascot(layer, x, y, bulb_color, bob);
 }
 
 static void update_conversation_indicator(const app_snapshot_t *state,
@@ -672,7 +633,11 @@ static void update_conversation_indicator(const app_snapshot_t *state,
         lv_obj_set_style_text_color(conversation_status_label, lv_color_hex(bulb_color), 0);
         lv_obj_invalidate(conversation_indicator);
     }
-    set_label_text(hero_heading, "VOICE ASSISTANT");
+    const char *bobby_caption = bobby_ui_caption();
+    if (bobby_caption[0] != '\0') {
+        hint = bobby_caption;
+    }
+    set_label_text(hero_heading, "BOBBY");
     set_label_text(conversation_status_label, caption);
     set_label_text(conversation_hint, hint);
     set_visible(conversation_hint, hint[0] != '\0');
@@ -1110,7 +1075,7 @@ esp_err_t ui_init(void)
     lv_obj_set_style_border_width(conversation_indicator, 0, 0);
     lv_obj_center(conversation_indicator);
     lv_obj_add_event_cb(conversation_indicator, draw_bulb, LV_EVENT_DRAW_MAIN, NULL);
-    lv_obj_add_event_cb(conversation_indicator, open_details, LV_EVENT_CLICKED, NULL);
+    bobby_ui_attach(conversation_indicator);
     lv_obj_add_flag(conversation_indicator, LV_OBJ_FLAG_HIDDEN);
     conversation_status_label = centered_label(screen, "Getting things ready", 342,
                                                 &lv_font_montserrat_20, COLOR_TEXT);
