@@ -7,7 +7,7 @@ set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 set(LV_BUILD_CONF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h" CACHE PATH "" FORCE)
 add_subdirectory(../../managed_components/lvgl__lvgl lvgl)
 
-add_executable(ui_preview test_ui.c ../../main/pair_code_font.c)
+add_executable(ui_preview test_ui.c ../../main/pair_code_font.c ../../main/bobby_ui.c)
 add_executable(power_tests test_power.c)
 foreach(host_target ui_preview power_tests)
     target_include_directories(${host_target} PRIVATE stubs ../host/stubs ../../main)

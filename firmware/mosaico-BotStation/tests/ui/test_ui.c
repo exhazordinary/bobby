@@ -17,6 +17,7 @@ static time_t host_time(time_t *destination)
 /* Exercise production callbacks and widgets using the real LVGL renderer. */
 #define time host_time
 #include "../../main/ui.c"
+#include "bobby_events.h"
 #undef time
 
 static app_snapshot_t test_state;
@@ -43,6 +44,14 @@ static bool brightness_failed;
 static uint16_t framebuffer[480 * 480];
 static uint16_t render_buffer[480 * 32];
 static const char *preview_directory;
+static unsigned bobby_touches;
+static uint8_t bobby_last_zone;
+
+void bobby_sensing_emit_touch(uint8_t zone)
+{
+    bobby_touches++;
+    bobby_last_zone = zone;
+}
 
 void host_log(const char *tag, const char *format, ...)
 {
@@ -385,6 +394,31 @@ int main(int argc, char **argv)
     test_speaking = false;
 
     lv_obj_send_event(conversation_indicator, LV_EVENT_CLICKED, NULL);
+    assert(bobby_touches == 1 && bobby_last_zone == BOBBY_ZONE_HEAD);
+    assert(!visible(details_page));
+    step(1000);
+    bobby_ui_set_face(BOBBY_FACE_SLEEPY);
+    step(100);
+    snapshot("bobby-sleepy");
+    bobby_ui_set_face(BOBBY_FACE_WORRIED);
+    step(100);
+    snapshot("bobby-worried");
+    bobby_ui_set_face(BOBBY_FACE_ENVELOPE);
+    bobby_ui_show("Aisyah sent a message");
+    step(200);
+    assert(visible(conversation_hint));
+    assert(!strcmp(lv_label_get_text(conversation_hint), "Aisyah sent a message"));
+    snapshot("bobby-message");
+    lv_obj_send_event(conversation_indicator, LV_EVENT_CLICKED, NULL);
+    assert(bobby_touches == 2 && bobby_last_zone == BOBBY_ZONE_ENVELOPE);
+    step(200);
+    assert(!strcmp(lv_label_get_text(conversation_hint), "Go ahead, I'm listening"));
+    snapshot("bobby-petted");
+    step(1000);
+    bobby_ui_set_face(BOBBY_FACE_IDLE);
+    step(100);
+
+    lv_obj_send_event(details_button, LV_EVENT_CLICKED, NULL);
     assert(visible(details_page));
     strcpy(test_state.user_transcript, "What can we build together today?");
     strcpy(test_state.assistant_transcript, "Let's turn your next idea into something real.");

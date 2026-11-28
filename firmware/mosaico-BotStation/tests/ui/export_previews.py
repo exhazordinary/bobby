@@ -55,6 +55,7 @@ def main():
     for frame in directory.glob("*.ppm"):
         save_png(frame.with_suffix(".png"), 480, 480, load_frame(frame))
     contact_sheet(directory, ("listening", "thinking", "speaking", "error"), directory / "dashboard-states.png")
+    contact_sheet(directory, ("bobby-sleepy", "bobby-worried", "bobby-message", "bobby-petted"), directory / "bobby-states.png")
     contact_sheet(directory, ("pairing", "wifi", "conversation", "password"), directory / "setup-pages.png")
     contact_sheet(directory, ("brightness", "battery-charging", "battery-low", "battery-unavailable"),
                   directory / "display-controls.png")
