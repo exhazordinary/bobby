@@ -17,6 +17,7 @@ from bobby.services.hub import Hub, UnknownDeviceError
 from bobby.services.runner import EffectRunner
 from bobby.services.voice import VoiceError, VoicePort
 from bobby.state import AppState
+from bobby.tools import build_mcp, mcp_asgi_app
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +49,14 @@ def build_state(settings: Settings, voice: VoicePort, clock: BobbyClock | None) 
         hub.outbox,
         voice,
         bus,
-        snapshot=lambda: hub.snapshot().model_dump(mode="json"),
+        snapshot=lambda: (
+            hub.snapshot().model_copy(update={"voice": voice.active}).model_dump(mode="json")
+        ),
         prompt=lambda: compose(hub.care_view()),
     )
-    return AppState(settings=settings, hub=hub, voice=voice, bus=bus, runner=runner)
+    return AppState(
+        settings=settings, hub=hub, voice=voice, bus=bus, runner=runner, mcp=build_mcp(hub)
+    )
 
 
 async def tick_forever(state: AppState) -> None:
@@ -67,17 +72,18 @@ async def tick_forever(state: AppState) -> None:
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     state: AppState = app.state.bobby
-    tasks = [
-        asyncio.create_task(state.runner.run(), name="effects"),
-        asyncio.create_task(tick_forever(state), name="care-ticker"),
-    ]
-    try:
-        yield
-    finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        await state.voice.aclose()
+    async with state.mcp.session_manager.run():
+        tasks = [
+            asyncio.create_task(state.runner.run(), name="effects"),
+            asyncio.create_task(tick_forever(state), name="care-ticker"),
+        ]
+        try:
+            yield
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await state.voice.aclose()
 
 
 def create_app(
@@ -88,11 +94,13 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(title="Bobby", version="0.1.0", lifespan=lifespan)
-    app.state.bobby = build_state(settings, voice or AgoraVoice(settings), clock)
+    state = build_state(settings, voice or AgoraVoice(settings), clock)
+    app.state.bobby = state
     app.add_exception_handler(UnknownDeviceError, unknown_device_handler)
     app.add_exception_handler(VoiceError, voice_error_handler)
     app.include_router(health.router)
     app.include_router(device.router)
     if settings.dev_mode:
         app.include_router(dev.router)
+    app.mount("/", mcp_asgi_app(state.mcp, settings))
     return app

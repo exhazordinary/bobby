@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from mcp.server import MCPServer
+
 from bobby.config import Settings
 from bobby.services.family_bus import FamilyBus
 from bobby.services.hub import Hub
@@ -14,3 +16,4 @@ class AppState:
     voice: VoicePort
     bus: FamilyBus
     runner: EffectRunner
+    mcp: MCPServer

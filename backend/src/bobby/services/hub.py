@@ -1,7 +1,11 @@
 import asyncio
 import time
+import uuid
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
 
 from bobby.config import Settings
 from bobby.domain import lines
@@ -13,24 +17,58 @@ from bobby.domain.contract import (
     Command,
     DeviceEvent,
     DeviceStatus,
+    Emote,
+    EmoteCommand,
     Mode,
     Pending,
     Pir,
+    TakePhotoCommand,
 )
 from bobby.domain.effects import Effect, FamilyChanged, PromptChanged, Push, Say
 from bobby.domain.facts import Fact, fact_from_event
 from bobby.domain.persona import CareView
 from bobby.domain.routines import RoutineBook, default_routines
-from bobby.services.snapshot import FactItem, FamilySnapshot, RoutineItem, alert_reason
+from bobby.services.snapshot import (
+    FactItem,
+    FamilySnapshot,
+    MessageItem,
+    RoutineItem,
+    alert_reason,
+)
 
 FACT_LOG_SIZE = 200
 SNAPSHOT_FACTS = 30
+SNAPSHOT_MESSAGES = 20
+MESSAGE_LOG_SIZE = 50
 COMMAND_QUEUE_SIZE = 50
 GREETING_COOLDOWN_SECONDS = 600.0
 
 
 class UnknownDeviceError(LookupError):
     pass
+
+
+@dataclass(slots=True)
+class Message:
+    direction: Literal["to_elder", "to_family"]
+    sender: str
+    text: str
+    at: datetime
+    read: bool = False
+    id: str = ""
+
+    def __post_init__(self) -> None:
+        self.id = self.id or uuid.uuid4().hex
+
+    def item(self) -> MessageItem:
+        return MessageItem(
+            id=self.id,
+            direction=self.direction,
+            sender=self.sender,
+            text=self.text,
+            at=f"{self.at:%H:%M}",
+            read=self.read,
+        )
 
 
 class Hub:
@@ -52,6 +90,7 @@ class Hub:
         self.care = CareEngine(now, elder=self.elder)
         self.routines = RoutineBook(default_routines(self.elder), now.date(), family=self.family)
         self.facts: deque[Fact] = deque(maxlen=FACT_LOG_SIZE)
+        self.messages: deque[Message] = deque(maxlen=MESSAGE_LOG_SIZE)
         self._commands.clear()
         self._greeted_at: float | None = None
 
@@ -88,6 +127,18 @@ class Hub:
     def tick(self) -> None:
         now = self.clock.now()
         self.dispatch([*self.care.tick(now), *self.routines.tick(now)])
+
+    def request_photo(self) -> None:
+        self.push(TakePhotoCommand())
+
+    def show_emote(self, emote: Emote) -> None:
+        self.push(EmoteCommand(name=emote))
+
+    def message_family(self, text: str) -> Message:
+        message = Message("to_family", self.elder, text, self.clock.now(), read=True)
+        self.messages.append(message)
+        self.dispatch([FamilyChanged()])
+        return message
 
     def push(self, command: Command) -> None:
         self._commands.append(command)
@@ -140,6 +191,7 @@ class Hub:
                 )
                 for s in self.routines.statuses
             ],
+            messages=[m.item() for m in reversed(self.messages)][:SNAPSHOT_MESSAGES],
         )
 
     def dispatch(self, effects: Iterable[Effect]) -> None:
