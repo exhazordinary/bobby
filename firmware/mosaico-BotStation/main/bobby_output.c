@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bobby_camera.h"
 #include "bobby_ui.h"
 #include "bsp/motor.h"
 #include "esp_log.h"
@@ -195,6 +196,7 @@ void bobby_output_handle_command(const cJSON *cmd)
     } else if (strcmp(type, "take_photo") == 0) {
         bobby_ui_set_face(BOBBY_FACE_HAPPY);
         bobby_ui_show("SAY CHEESE!");
+        bobby_camera_request();
     } else {
         ESP_LOGW(TAG, "unknown command=%s", type);
     }

@@ -3,6 +3,7 @@
 #include <stdatomic.h>
 
 #include "bobby_backend.h"
+#include "bobby_camera.h"
 #include "bobby_events.h"
 #include "bobby_output.h"
 #include "bobby_sensing.h"
@@ -96,6 +97,9 @@ esp_err_t bobby_app_start(void)
     }
     if (err == ESP_OK) {
         err = bobby_sensing_start();
+    }
+    if (err == ESP_OK) {
+        err = bobby_camera_init();
     }
     if (err != ESP_OK) {
         return err;
