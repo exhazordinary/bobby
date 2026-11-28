@@ -177,11 +177,15 @@ class AgoraVoice:
                 async for item in pager
                 if item.agent_id and item.status in LIVE_STATES
             ]
-            for agent_id in orphans:
-                logger.info("stopping orphan agent %s in %s", agent_id, channel)
-                await client.stop_agent(agent_id)
         except AGORA_ERRORS as exc:
-            logger.warning("orphan cleanup skipped: %s", describe(exc))
+            logger.warning("orphan lookup skipped: %s", describe(exc))
+            return
+        for agent_id in orphans:
+            logger.info("stopping orphan agent %s in %s", agent_id, channel)
+            try:
+                await client.stop_agent(agent_id)
+            except AGORA_ERRORS as exc:
+                logger.warning("orphan %s not stopped: %s", agent_id, describe(exc))
 
     def _mcp_servers(self) -> list[McpServerConfig] | None:
         endpoint = self._settings.mcp_endpoint
