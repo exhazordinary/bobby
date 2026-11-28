@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     tts_voice: str = "English_captivating_female1"
     tts_language_boost: str | None = None
 
+    photo_rotate_ccw: Literal[0, 90, 180, 270] = 90
+
     elder_name: str = "Atuk"
     family_name: str = "Aisyah"
 

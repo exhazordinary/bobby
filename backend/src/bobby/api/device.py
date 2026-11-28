@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -9,6 +10,7 @@ from bobby.api.deps import StateDep, require_device_key
 from bobby.api.schemas import RtcJoin
 from bobby.domain.contract import DeviceId, SyncRequest, SyncResponse
 from bobby.domain.persona import compose
+from bobby.services.imaging import upright
 from bobby.services.tokens import whip_credentials
 from bobby.state import AppState
 
@@ -134,6 +136,7 @@ async def upload_photo(
     jpeg = await read_capped(request, MAX_PHOTO_BYTES)
     if not jpeg.startswith(JPEG_MAGIC):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "body is not a JPEG")
+    jpeg = await asyncio.to_thread(upright, jpeg, state.settings.photo_rotate_ccw)
     photo = state.hub.add_photo(jpeg)
     background.add_task(caption_photo, state, photo.id, jpeg)
     return PhotoCreated(id=photo.id)
