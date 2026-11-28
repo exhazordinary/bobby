@@ -1,0 +1,47 @@
+[project]
+name = "bobby"
+version = "0.1.0"
+description = "Bobby's brain: care loop, Agora voice agent, MCP tools and family page"
+requires-python = ">=3.12"
+dependencies = [
+    "agora-agents==2.15.0",
+    "fastapi==0.165.0",
+    "httpx==0.29.0",
+    "mcp==2.3.0",
+    "pydantic-settings==2.16.3",
+    "pyjwt==2.15.1",
+    "uvicorn[standard]==0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "C4", "SIM", "RET", "PTH", "ASYNC", "PT", "RUF", "TID"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore:Valid config keys have changed in V2:UserWarning"]
