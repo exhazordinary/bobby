@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     api_key: SecretStr = Field(min_length=12)
     family_token: SecretStr = Field(min_length=16)
+    mcp_token: SecretStr = Field(min_length=16)
     public_url: str = "http://localhost:8000"
     dev_mode: bool = False
 
@@ -46,3 +47,9 @@ class Settings(BaseSettings):
     @property
     def public_host(self) -> str:
         return urlsplit(self.public_url).netloc
+
+    @property
+    def mcp_endpoint(self) -> str | None:
+        if urlsplit(self.public_url).scheme != "https":
+            return None
+        return f"{self.public_url.rstrip('/')}/mcp"

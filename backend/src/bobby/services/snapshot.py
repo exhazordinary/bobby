@@ -56,6 +56,7 @@ class FamilySnapshot(BaseModel):
     photos: list[PhotoItem] = []
     call: CallState = "idle"
     birthday: str | None = None
+    voice: bool = False
 
 
 def alert_reason(alert: Alert, elder: str, quiet_since: datetime) -> str:

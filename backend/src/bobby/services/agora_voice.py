@@ -94,16 +94,7 @@ class AgoraVoice:
                     greeting_message=lines.wake_greeting(settings.elder_name),
                     failure_message=lines.FAILURE,
                     max_history=MAX_HISTORY,
-                    mcp_servers=[
-                        McpServerConfig(
-                            name="bobbytools",
-                            endpoint=f"{settings.public_url.rstrip('/')}/mcp",
-                            headers={
-                                "Authorization": f"Bearer {settings.api_key.get_secret_value()}"
-                            },
-                            timeout_ms=MCP_TIMEOUT_MS,
-                        )
-                    ],
+                    mcp_servers=self._mcp_servers(),
                 )
             )
             .with_tts(self._tts())
@@ -191,6 +182,21 @@ class AgoraVoice:
                 await client.stop_agent(agent_id)
         except AGORA_ERRORS as exc:
             logger.warning("orphan cleanup skipped: %s", describe(exc))
+
+    def _mcp_servers(self) -> list[McpServerConfig] | None:
+        endpoint = self._settings.mcp_endpoint
+        if endpoint is None:
+            logger.warning("PUBLIC_URL is not https, Bobby's tools are disabled")
+            return None
+        token = self._settings.mcp_token.get_secret_value()
+        return [
+            McpServerConfig(
+                name="bobbytools",
+                endpoint=endpoint,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout_ms=MCP_TIMEOUT_MS,
+            )
+        ]
 
     def _keywords(self) -> list[str]:
         settings = self._settings
