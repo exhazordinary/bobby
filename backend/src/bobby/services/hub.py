@@ -20,7 +20,8 @@ from bobby.domain.contract import (
 from bobby.domain.effects import Effect, FamilyChanged, PromptChanged, Push, Say
 from bobby.domain.facts import Fact, fact_from_event
 from bobby.domain.persona import CareView
-from bobby.services.snapshot import FactItem, FamilySnapshot, alert_reason
+from bobby.domain.routines import RoutineBook, default_routines
+from bobby.services.snapshot import FactItem, FamilySnapshot, RoutineItem, alert_reason
 
 FACT_LOG_SIZE = 200
 SNAPSHOT_FACTS = 30
@@ -47,7 +48,9 @@ class Hub:
         self._init_state()
 
     def _init_state(self) -> None:
-        self.care = CareEngine(self.clock.now(), elder=self.settings.elder_name)
+        now = self.clock.now()
+        self.care = CareEngine(now, elder=self.elder)
+        self.routines = RoutineBook(default_routines(self.elder), now.date(), family=self.family)
         self.facts: deque[Fact] = deque(maxlen=FACT_LOG_SIZE)
         self._commands.clear()
         self._greeted_at: float | None = None
@@ -80,10 +83,11 @@ class Hub:
 
     def record(self, fact: Fact) -> list[Effect]:
         self.facts.append(fact)
-        return [*self.care.observe(fact), FamilyChanged()]
+        return [*self.care.observe(fact), *self.routines.observe(fact), FamilyChanged()]
 
     def tick(self) -> None:
-        self.dispatch(self.care.tick(self.clock.now()))
+        now = self.clock.now()
+        self.dispatch([*self.care.tick(now), *self.routines.tick(now)])
 
     def push(self, command: Command) -> None:
         self._commands.append(command)
@@ -98,7 +102,10 @@ class Hub:
             alert=self.care.alert,
             mode=Mode.SLEEPING if self.care.asleep else Mode.AWAKE,
             pet_time=self.clock.now().strftime("%H:%M"),
-            pending=Pending(message=False, checkin=self.care.alert is not Alert.OK),
+            pending=Pending(
+                message=False,
+                checkin=self.care.alert is not Alert.OK or self.routines.any_due,
+            ),
         )
 
     def care_view(self) -> CareView:
@@ -109,6 +116,7 @@ class Hub:
             alert=self.care.alert,
             asleep=self.care.asleep,
             last_fact=self.care.last_fact,
+            routines=self.routines.view(),
         )
 
     def snapshot(self) -> FamilySnapshot:
@@ -122,6 +130,16 @@ class Hub:
             asleep=care.asleep,
             last_fact=FactItem.of(care.last_fact) if care.last_fact else None,
             facts=[FactItem.of(fact) for fact in reversed(self.facts)][:SNAPSHOT_FACTS],
+            routines=[
+                RoutineItem(
+                    key=s.routine.key,
+                    label=s.routine.label,
+                    due=f"{s.routine.at:%H:%M}",
+                    state=s.state.value,
+                    done_at=f"{s.done_at:%H:%M}" if s.done_at else None,
+                )
+                for s in self.routines.statuses
+            ],
         )
 
     def dispatch(self, effects: Iterable[Effect]) -> None:
