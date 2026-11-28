@@ -67,6 +67,17 @@ def patch_bsp_dac_reference():
         raise RuntimeError("Unexpected BSP audio implementation; refusing to patch")
 
 
+def patch_bsp_lcd_psram_dma():
+    path = ROOT / "third_party/esp-mosaico-bsp/components/esp-mosaico-bsp/onboard/display.c"
+    source = path.read_text()
+    old = "    io_config.flags.psram_dma_direct = false;\n"
+    new = "    io_config.flags.psram_dma_direct = true;\n"
+    if source.count(old) == 1:
+        path.write_text(source.replace(old, new))
+    elif source.count(new) != 1:
+        raise RuntimeError("Unexpected BSP display implementation; refusing to patch")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install-idf", action="store_true")
@@ -75,6 +86,7 @@ def main():
         checkout(dependency)
     patch_render_codec_requirement()
     patch_bsp_dac_reference()
+    patch_bsp_lcd_psram_dma()
     if args.install_idf:
         checkout(IDF)
         run("git", "-C", str(ROOT / IDF[0]), "submodule", "update", "--init", "--recursive",

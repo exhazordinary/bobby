@@ -36,6 +36,12 @@ The bootstrap reproduces the exact board-local change, including its
 microphone/reference channel-order comment. The existing firmware and AEC
 routing code are retained.
 
+The Mosaico BSP sets `psram_dma_direct=true` on the CO5300 QSPI panel IO. The
+LVGL draw buffers live in PSRAM, and ESP32-S31 GDMA reads PSRAM directly, so each
+7.5 KB color chunk no longer needs an internal DMA bounce buffer. Without this,
+Wi-Fi and TLS exhaust internal DMA RAM and every flush fails with
+`ESP_ERR_NO_MEM`, freezing the screen.
+
 `main/CMakeLists.txt` also namespaces the UAC component's four lifecycle callbacks
 with private compiler definitions. Application callbacks call these original
 handlers before updating session/USB state, retaining UAC's stream reset logic

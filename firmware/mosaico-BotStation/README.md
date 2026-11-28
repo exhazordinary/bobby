@@ -51,9 +51,9 @@ free disk space for the SDK, toolchain, downloaded components and build.
 | Mosaico BSP | `a7a93d290be28d18fbfd32361c90aa20b0cd1c67` |
 | Agora WebRTC reference | `b57d626c9a885c75a216a5b2deccc6bc2fe2e045` |
 
-The bootstrap applies the two existing integration patches: the compatible
-`esp_codec_dev` requirement and the ES8311 DAC-reference configuration used by
-software AEC. See [THIRD_PARTY.md](THIRD_PARTY.md) for their details and licenses.
+The bootstrap applies three integration patches: the compatible
+`esp_codec_dev` requirement, the ES8311 DAC-reference configuration used by
+software AEC, and direct PSRAM DMA for the CO5300 display. See [THIRD_PARTY.md](THIRD_PARTY.md) for their details and licenses.
 The wrapper checks the pinned ESP-IDF commit and uses version `6.2.0`. This is
 an experimental ESP32-S31 target; an arbitrary stable or latest SDK is not a
 substitute for the pinned revision.
