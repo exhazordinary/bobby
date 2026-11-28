@@ -68,8 +68,8 @@ static void stop_active(const char *reason)
 {
     log_session_identity("stopping");
     stop_webrtc();
-    if (bot_station_has_active_conversation() && network_is_connected()) {
-        esp_err_t result = bot_station_stop_conversation(reason);
+    if (bobby_backend_has_active_conversation() && network_is_connected()) {
+        esp_err_t result = bobby_backend_stop_conversation(reason);
         if (result != ESP_OK) {
             ESP_LOGW(TAG, "MyBot stop deferred: %s", esp_err_to_name(result));
         }
@@ -83,33 +83,26 @@ static bool start_active(void)
         app_set_status(APP_ERROR, "Wi-Fi and network time are required");
         return false;
     }
-    bot_station_prepare_start();
-    app_set_status(APP_STARTING, "Starting MyBot conversation");
-    esp_err_t result = bobby_backend_start_conversation(&conversation);
-    if (result != ESP_OK) {
-        ESP_LOGE(TAG, "MyBot conversation start failed: %s", esp_err_to_name(result));
-        app_set_status(APP_ERROR, "MyBot conversation start failed; check pairing");
-        return false;
-    }
+    app_set_status(APP_STARTING, "Starting Bobby");
     char url[AGORA_DEMO_URL_SIZE];
     char token[AGORA_DEMO_TOKEN_SIZE];
-    if (agora_auth_create_session(conversation.app_id,
-                                  conversation.channel, conversation.uid,
-                                  url, sizeof(url), token, sizeof(token)) != 0) {
-        bot_station_stop_conversation("error");
-        app_set_status(APP_ERROR, "Could not create WHIP credential");
+    esp_err_t result = bobby_backend_start_conversation(&conversation, url, sizeof(url),
+                                                        token, sizeof(token));
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Bobby session start failed: %s", esp_err_to_name(result));
+        app_set_status(APP_ERROR, "Bobby backend unavailable");
         return false;
     }
     ESP_LOGI(TAG, "WHIP credential ready: channel=%s uid=%s",
              conversation.channel, conversation.uid);
     if (!session_requested()) {
-        bot_station_stop_conversation("device_hangup");
+        bobby_backend_stop_conversation("device_hangup");
         app_set_status(APP_PAIRED, "Conversation cancelled");
         return false;
     }
     app_set_status(APP_CONNECTING, "Connecting to MyBot");
     if (start_webrtc(url, token) != 0) {
-        bot_station_stop_conversation("error");
+        bobby_backend_stop_conversation("error");
         app_set_status(APP_ERROR, "WebRTC connection failed");
         return false;
     }

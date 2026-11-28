@@ -123,12 +123,28 @@ void bobby_output_set_interact(mosaico_interact_handle_t handle)
     s_interact = handle;
 }
 
+static bool get_bool(const cJSON *obj, const char *key)
+{
+    return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj, key));
+}
+
 void bobby_output_set_status(const cJSON *status)
 {
     if (!cJSON_IsObject(status)) {
         return;
     }
-    bobby_ui_set_status(get_string(status, "alert"), get_string(status, "pet_time"));
+    const char *alert = get_string(status, "alert");
+    const cJSON *pending = cJSON_GetObjectItemCaseSensitive(status, "pending");
+    int pattern = LED_MOOD;
+    if (get_bool(pending, "message")) {
+        pattern = LED_MESSAGE;
+    } else if (get_bool(pending, "checkin") || (alert != NULL && strcmp(alert, "ok") != 0)) {
+        pattern = LED_CHECKIN;
+    }
+    if (s_led_queue != NULL && pattern != (int)s_led_pattern) {
+        xQueueSend(s_led_queue, &pattern, 0);
+    }
+    bobby_ui_set_status(alert, get_string(status, "pet_time"));
 }
 
 void bobby_output_handle_command(const cJSON *cmd)
@@ -175,7 +191,10 @@ void bobby_output_handle_command(const cJSON *cmd)
         bobby_ui_set_face(BOBBY_FACE_IDLE);
     } else if (strcmp(type, "birthday") == 0) {
         bobby_ui_set_face(BOBBY_FACE_HAPPY);
-        bobby_ui_show("HAPPY BIRTHDAY");
+        bobby_ui_show("HAPPY BIRTHDAY - BLOW!");
+    } else if (strcmp(type, "take_photo") == 0) {
+        bobby_ui_set_face(BOBBY_FACE_HAPPY);
+        bobby_ui_show("SAY CHEESE!");
     } else {
         ESP_LOGW(TAG, "unknown command=%s", type);
     }

@@ -1,7 +1,7 @@
 # Downloaded build environment and dependencies
-/.tools/
+/.tools
 /.local-repo-history/
-/third_party/
+/third_party
 /managed_components/
 /.venv/
 /venv/

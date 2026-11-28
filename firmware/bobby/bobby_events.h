@@ -20,6 +20,23 @@ typedef enum {
     BOBBY_EV_COUNT
 } bobby_event_type_t;
 
+typedef enum {
+    BOBBY_ZONE_HEAD = 1,
+    BOBBY_ZONE_BODY,
+    BOBBY_ZONE_ENVELOPE,
+    BOBBY_ZONE_CAKE
+} bobby_zone_t;
+
+typedef enum {
+    BOBBY_BUTTON_LEFT = 1,
+    BOBBY_BUTTON_RIGHT
+} bobby_button_t;
+
+typedef enum {
+    BOBBY_ACTION_PRESS = 0,
+    BOBBY_ACTION_HOLD
+} bobby_action_t;
+
 typedef struct {
     int64_t t_ms;
     bobby_event_type_t type;
@@ -27,6 +44,7 @@ typedef struct {
     uint8_t level;
     uint8_t zone;
     uint8_t id;
+    uint8_t action;
 } bobby_event_t;
 
 esp_err_t bobby_events_init(void);

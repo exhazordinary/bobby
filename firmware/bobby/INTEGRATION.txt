@@ -11,12 +11,19 @@ third_party/esp-mosaico-bsp/components/mosaico_module_interact
 
 main/session.c
 Add #include "bobby_backend.h"
-In start_active(), replace bot_station_start_conversation(&conversation) with bobby_backend_start_conversation(&conversation).
-Change nothing else in that function.
+In start_active(), call bobby_backend_start_conversation(&conversation, url, sizeof(url), token, sizeof(token))
+instead of bot_station_start_conversation() + agora_auth_create_session(). The backend returns the WHIP
+url and token (signed on the server), so the app certificate is not needed on the device.
+Replace every bot_station_stop_conversation() with bobby_backend_stop_conversation() and
+bot_station_has_active_conversation() with bobby_backend_has_active_conversation().
 
 main/app_main.c
 Add #include "bobby_app.h"
+Replace bot_station_init() with app_set_pairing_ready(true) so the session starts without Bot Station pairing.
 After the session_init() block, call bobby_app_start().
+
+main/Kconfig.projbuild
+Add MYBOT_BOBBY_BACKEND_URL, MYBOT_BOBBY_DEVICE_KEY and MYBOT_BOBBY_DEVICE_ID (strings).
 
 main/usb_capture.c
 Add #include "bobby_sensing.h"
@@ -29,8 +36,11 @@ Add #include "bobby_backend.h"
 main/ui.c
 A touch callback can call bobby_sensing_emit_touch(1) to emit a touch event.
 
-bobby_config.h
-Set BOBBY_BASE_URL to the cloudflared HTTPS URL from Person B.
+sdkconfig.local (gitignored, never commit it)
+CONFIG_MYBOT_BOBBY_BACKEND_URL="https://<tunnel from Person B>"
+CONFIG_MYBOT_BOBBY_DEVICE_KEY="<API_KEY from backend/.env>"
+CONFIG_MYBOT_BOBBY_DEVICE_ID="bobby-01"
+bobby_config.h reads these values, so no secret lives in the repo.
 
 Build on Windows PowerShell (from the BotStation root):
 $root = "C:\Users\imran\Desktop\PROJECTS\bobby\firmware\mosaico-BotStation"

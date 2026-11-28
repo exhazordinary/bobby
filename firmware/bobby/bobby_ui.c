@@ -3,12 +3,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bobby_events.h"
+#include "bobby_sensing.h"
 #include "bsp/display.h"
 #include "esp_log.h"
 #include "lvgl.h"
 
 #define GRID_SIZE 16
 #define CELL_SIZE 24
+#define FACE_BG 0x0E1420
 
 static const char *TAG = "BOBBY_UI";
 
@@ -33,7 +36,7 @@ static lv_color_t kPalette[PIX_COUNT];
 
 static void init_palette(void)
 {
-    kPalette[PIX_NONE] = lv_color_hex(0x000000);
+    kPalette[PIX_NONE] = lv_color_hex(FACE_BG);
     kPalette[PIX_OUTLINE] = lv_color_hex(0x2B1B16);
     kPalette[PIX_BODY] = lv_color_hex(0xFFD6A5);
     kPalette[PIX_WHITE] = lv_color_hex(0xFFFFFF);
@@ -43,9 +46,11 @@ static void init_palette(void)
     kPalette[PIX_RED] = lv_color_hex(0xE35B5B);
 }
 
+LV_DRAW_BUF_DEFINE_STATIC(s_face_buf, GRID_SIZE, GRID_SIZE, LV_COLOR_FORMAT_RGB565);
+
 static lv_obj_t *s_label;
 static lv_obj_t *s_grid_obj;
-static lv_obj_t *s_cells[GRID_SIZE][GRID_SIZE];
+static lv_obj_t *s_canvas;
 static uint8_t s_grid[GRID_SIZE][GRID_SIZE];
 static bobby_face_t s_face = BOBBY_FACE_IDLE;
 static char s_alert[32] = "ok";
@@ -186,16 +191,17 @@ static void paint_grid(void)
 {
     for (int y = 0; y < GRID_SIZE; y++) {
         for (int x = 0; x < GRID_SIZE; x++) {
-            lv_obj_t *cell = s_cells[y][x];
-            pixel_t pixel = (pixel_t)s_grid[y][x];
-            if (pixel == PIX_NONE) {
-                lv_obj_set_style_bg_opa(cell, LV_OPA_TRANSP, 0);
-            } else {
-                lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
-                lv_obj_set_style_bg_color(cell, kPalette[pixel], 0);
-            }
+            lv_canvas_set_px(s_canvas, x, y, kPalette[s_grid[y][x]], LV_OPA_COVER);
         }
     }
+    lv_obj_invalidate(s_canvas);
+}
+
+static void render(void)
+{
+    build_face();
+    paint_grid();
+    lv_label_set_text_fmt(s_label, "%s\n%s %s\n%s", kFaceText[s_face], s_alert, s_pet_time, s_extra);
 }
 
 static void refresh(void)
@@ -203,13 +209,35 @@ static void refresh(void)
     if (s_grid_obj == NULL || s_label == NULL) {
         return;
     }
-    build_face();
     if (!bsp_display_lock(2000)) {
         return;
     }
-    paint_grid();
-    lv_label_set_text_fmt(s_label, "%s\n%s %s\n%s", kFaceText[s_face], s_alert, s_pet_time, s_extra);
+    render();
     bsp_display_unlock();
+}
+
+static void on_face_clicked(lv_event_t *event)
+{
+    lv_obj_t *target = lv_event_get_current_target(event);
+    lv_indev_t *indev = lv_indev_active();
+    uint8_t zone = BOBBY_ZONE_HEAD;
+    if (s_face == BOBBY_FACE_ENVELOPE) {
+        zone = BOBBY_ZONE_ENVELOPE;
+    } else if (indev != NULL) {
+        lv_point_t point;
+        lv_area_t area;
+        lv_indev_get_point(indev, &point);
+        lv_obj_get_coords(target, &area);
+        if (point.y > area.y1 + lv_area_get_height(&area) / 2) {
+            zone = BOBBY_ZONE_BODY;
+        }
+    }
+    bobby_sensing_emit_touch(zone);
+    if (zone == BOBBY_ZONE_ENVELOPE) {
+        s_face = BOBBY_FACE_HAPPY;
+        s_extra[0] = '\0';
+        render();
+    }
 }
 
 bobby_face_t bobby_ui_face_from_name(const char *name)
@@ -252,6 +280,10 @@ esp_err_t bobby_ui_init(void)
     if (!bsp_display_lock(2000)) {
         return ESP_ERR_TIMEOUT;
     }
+    lv_mem_monitor_t mem;
+    lv_mem_monitor(&mem);
+    ESP_LOGI(TAG, "LVGL heap before Bobby UI: free=%u biggest=%u", (unsigned)mem.free_size,
+             (unsigned)mem.free_biggest_size);
     init_palette();
     lv_obj_t *screen = lv_screen_active();
     s_grid_obj = lv_obj_create(screen);
@@ -259,27 +291,26 @@ esp_err_t bobby_ui_init(void)
     lv_obj_align(s_grid_obj, LV_ALIGN_TOP_MID, 0, 4);
     lv_obj_set_style_pad_all(s_grid_obj, 0, 0);
     lv_obj_set_style_border_width(s_grid_obj, 0, 0);
-    lv_obj_set_style_bg_color(s_grid_obj, lv_color_hex(0x0E1420), 0);
+    lv_obj_set_style_bg_color(s_grid_obj, lv_color_hex(FACE_BG), 0);
     lv_obj_remove_flag(s_grid_obj, LV_OBJ_FLAG_SCROLLABLE);
-    for (int y = 0; y < GRID_SIZE; y++) {
-        for (int x = 0; x < GRID_SIZE; x++) {
-            lv_obj_t *cell = lv_obj_create(s_grid_obj);
-            lv_obj_set_size(cell, CELL_SIZE, CELL_SIZE);
-            lv_obj_set_pos(cell, x * CELL_SIZE, y * CELL_SIZE);
-            lv_obj_set_style_pad_all(cell, 0, 0);
-            lv_obj_set_style_border_width(cell, 0, 0);
-            lv_obj_set_style_radius(cell, 0, 0);
-            lv_obj_set_style_bg_opa(cell, LV_OPA_TRANSP, 0);
-            lv_obj_remove_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
-            s_cells[y][x] = cell;
-        }
-    }
+    lv_obj_add_flag(s_grid_obj, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_grid_obj, on_face_clicked, LV_EVENT_CLICKED, NULL);
+    LV_DRAW_BUF_INIT_STATIC(s_face_buf);
+    s_canvas = lv_canvas_create(s_grid_obj);
+    lv_canvas_set_draw_buf(s_canvas, &s_face_buf);
+    lv_obj_set_size(s_canvas, GRID_SIZE * CELL_SIZE, GRID_SIZE * CELL_SIZE);
+    lv_image_set_inner_align(s_canvas, LV_IMAGE_ALIGN_STRETCH);
+    lv_image_set_antialias(s_canvas, false);
+    lv_obj_center(s_canvas);
+    lv_obj_remove_flag(s_canvas, LV_OBJ_FLAG_CLICKABLE);
     s_label = lv_label_create(screen);
     lv_obj_set_size(s_label, 440, 90);
     lv_obj_align(s_label, LV_ALIGN_BOTTOM_MID, 0, -8);
     lv_obj_set_style_text_align(s_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(s_label, &lv_font_montserrat_20, 0);
     lv_label_set_text(s_label, "BOBBY");
+    lv_mem_monitor(&mem);
+    ESP_LOGI(TAG, "LVGL heap after Bobby UI: free=%u", (unsigned)mem.free_size);
     bsp_display_unlock();
     refresh();
     ESP_LOGI(TAG, "Bobby pixel UI ready");

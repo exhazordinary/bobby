@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "bobby_app.h"
 #include "bobby_config.h"
 #include "bobby_events.h"
 #include "bobby_output.h"
@@ -21,13 +22,19 @@ static bool s_flipped = false;
 static bool s_prev_pir = false;
 static bool s_prev_left = false;
 static bool s_prev_right = false;
+static TickType_t s_right_since = 0;
+static bool s_right_held = false;
 static uint8_t s_light_state = 0;
 static TickType_t s_pir_next = 0;
 static int32_t s_blow_frames = 0;
 static int32_t s_blow_peak = 0;
 static TickType_t s_blow_next = 0;
+static volatile bool s_imu_ready = false;
+static volatile bool s_interact_allowed = false;
+static uint32_t s_audio_calls = 0;
 
-static void emit(bobby_event_type_t type, float strength, uint8_t level, uint8_t zone, uint8_t id)
+static void emit_event(bobby_event_type_t type, float strength, uint8_t level, uint8_t zone,
+                       uint8_t id, uint8_t action)
 {
     bobby_event_t event = {
         .t_ms = bobby_now_ms(),
@@ -36,10 +43,29 @@ static void emit(bobby_event_type_t type, float strength, uint8_t level, uint8_t
         .level = level,
         .zone = zone,
         .id = id,
+        .action = action,
     };
     esp_err_t err = bobby_events_push(&event);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "event %s dropped: %s", bobby_event_type_name(type), esp_err_to_name(err));
+    }
+}
+
+static void emit(bobby_event_type_t type, float strength, uint8_t level, uint8_t zone, uint8_t id)
+{
+    emit_event(type, strength, level, zone, id, BOBBY_ACTION_PRESS);
+}
+
+static void read_right_button(bool pressed, TickType_t now)
+{
+    if (pressed && !s_prev_right) {
+        s_right_since = now;
+        s_right_held = false;
+    } else if (pressed && !s_right_held && now - s_right_since >= pdMS_TO_TICKS(BOBBY_RIGHT_HOLD_MS)) {
+        emit_event(BOBBY_EV_BUTTON, 0.0f, 0, 0, BOBBY_BUTTON_RIGHT, BOBBY_ACTION_HOLD);
+        s_right_held = true;
+    } else if (!pressed && s_prev_right && !s_right_held) {
+        emit_event(BOBBY_EV_BUTTON, 0.0f, 0, 0, BOBBY_BUTTON_RIGHT, BOBBY_ACTION_PRESS);
     }
 }
 
@@ -50,8 +76,14 @@ void bobby_sensing_emit_touch(uint8_t zone)
 
 void bobby_sensing_on_audio(const int16_t *samples, size_t count)
 {
-    if (samples == NULL || count == 0) {
+    if (samples == NULL || count == 0 || bobby_stage_skipped(BOBBY_STAGE_AUDIO)) {
         return;
+    }
+    if (s_audio_calls == 0) {
+        bobby_stage_begin(BOBBY_STAGE_AUDIO);
+    }
+    if (s_audio_calls < 200 && ++s_audio_calls == 200) {
+        bobby_stage_end(BOBBY_STAGE_AUDIO);
     }
     uint32_t sum = 0;
     for (size_t i = 0; i < count; i++) {
@@ -126,6 +158,9 @@ static void read_imu(void)
 
 static void read_interact(void)
 {
+    if (!s_interact_allowed) {
+        return;
+    }
     if (s_interact == NULL) {
         mosaico_interact_config_t config = MOSAICO_INTERACT_DEFAULT_CONFIG();
         if (mosaico_interact_open(&config, &s_interact) == ESP_OK) {
@@ -142,19 +177,17 @@ static void read_interact(void)
     TickType_t now = xTaskGetTickCount();
 
     if (inputs.left_pressed && !s_prev_left) {
-        emit(BOBBY_EV_BUTTON, 0.0f, 0, 0, 1);
+        emit(BOBBY_EV_BUTTON, 0.0f, 0, 0, BOBBY_BUTTON_LEFT);
     }
-    if (inputs.right_pressed && !s_prev_right) {
-        emit(BOBBY_EV_BUTTON, 0.0f, 0, 0, 2);
-    }
+    read_right_button(inputs.right_pressed, now);
     if (inputs.motion_detected && !s_prev_pir && now >= s_pir_next) {
         emit(BOBBY_EV_PIR, 0.0f, 0, 0, 0);
         s_pir_next = now + pdMS_TO_TICKS(BOBBY_PIR_WAVE_COOLDOWN_MS);
     }
-    if (inputs.light_level >= 60 && s_light_state != 1) {
+    if (inputs.light_level >= BOBBY_LIGHT_ON_LEVEL && s_light_state != 1) {
         emit(BOBBY_EV_LIGHT, 0.0f, inputs.light_level, 0, 0);
         s_light_state = 1;
-    } else if (inputs.light_level <= 20 && s_light_state != 2) {
+    } else if (inputs.light_level <= BOBBY_LIGHT_OFF_LEVEL && s_light_state != 2) {
         emit(BOBBY_EV_LIGHT, 0.0f, inputs.light_level, 0, 0);
         s_light_state = 2;
     }
@@ -169,7 +202,9 @@ static void sensing_task(void *arg)
     uint32_t tick = 0;
     TickType_t last_wake = xTaskGetTickCount();
     for (;;) {
-        read_imu();
+        if (s_imu_ready) {
+            read_imu();
+        }
         if (tick % 3U == 0) {
             read_interact();
         }
@@ -178,16 +213,25 @@ static void sensing_task(void *arg)
     }
 }
 
-esp_err_t bobby_sensing_start(void)
+esp_err_t bobby_sensing_start_imu(void)
 {
     const bsp_imu_config_t config = BSP_IMU_CONFIG_DEFAULT();
     esp_err_t err = bsp_imu_init();
     if (err == ESP_OK) {
         err = bsp_imu_start(&config);
     }
-    if (err != ESP_OK) {
-        ESP_LOGW(TAG, "IMU unavailable: %s", esp_err_to_name(err));
-    }
+    s_imu_ready = err == ESP_OK;
+    return err;
+}
+
+esp_err_t bobby_sensing_start_interact(void)
+{
+    s_interact_allowed = true;
+    return ESP_OK;
+}
+
+esp_err_t bobby_sensing_start(void)
+{
     if (xTaskCreate(sensing_task, "bobby_sense", 4096, NULL, 4, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }

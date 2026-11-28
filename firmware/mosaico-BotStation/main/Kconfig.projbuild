@@ -24,6 +24,15 @@ menu "Mosaico MyBot demo"
     config MYBOT_APP_CERT
         string "Agora App Certificate (required for local WHIP token)"
         default ""
+    config MYBOT_BOBBY_BACKEND_URL
+        string "Bobby backend base URL (https, no trailing slash)"
+        default ""
+    config MYBOT_BOBBY_DEVICE_KEY
+        string "Bobby device key sent as X-Device-Key"
+        default ""
+    config MYBOT_BOBBY_DEVICE_ID
+        string "Bobby device id"
+        default "bobby-01"
     config MYBOT_AEC_BYPASS
         bool "Bypass AEC for microphone/reference A/B measurements"
         default n

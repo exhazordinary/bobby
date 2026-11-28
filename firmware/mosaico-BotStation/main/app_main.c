@@ -69,14 +69,9 @@ void app_main(void)
         }
     }
 
-    bool bot_station_ready = false;
-    result = bot_station_init();
-    if (result != ESP_OK) {
-        ESP_LOGE("APP", "MyBot Device API initialization failed: %s", esp_err_to_name(result));
-        degraded = true;
-    } else {
-        bot_station_ready = true;
-    }
+    ESP_LOGI("APP", "Using the Bobby backend; Bot Station pairing is skipped");
+    app_set_pairing_ready(true);
+    bool bot_station_ready = true;
     if (bot_station_ready) {
         result = session_init();
         if (result != ESP_OK) {
