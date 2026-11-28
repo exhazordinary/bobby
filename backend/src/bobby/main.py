@@ -4,6 +4,7 @@ import logging
 from collections.abc import AsyncIterator
 from datetime import date, datetime
 
+import httpx
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
@@ -11,10 +12,12 @@ from bobby.api import dev, device, family, health
 from bobby.config import Settings
 from bobby.domain.clock import BobbyClock
 from bobby.domain.persona import compose
+from bobby.logs import install_redaction
 from bobby.services.agora_voice import AgoraVoice
 from bobby.services.family_bus import FamilyBus
 from bobby.services.hub import Hub, UnknownDeviceError
 from bobby.services.runner import EffectRunner
+from bobby.services.vision import PhotoCommenter, build_commenter
 from bobby.services.voice import VoiceError, VoicePort
 from bobby.state import AppState
 from bobby.tools import build_mcp, mcp_asgi_app
@@ -39,7 +42,12 @@ async def voice_error_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
-def build_state(settings: Settings, voice: VoicePort, clock: BobbyClock | None) -> AppState:
+def build_state(
+    settings: Settings,
+    voice: VoicePort,
+    clock: BobbyClock | None,
+    commenter: PhotoCommenter | None,
+) -> AppState:
     clock = clock or BobbyClock(
         datetime.combine(date.today(), settings.clock_start), speed=settings.clock_speed
     )
@@ -52,8 +60,16 @@ def build_state(settings: Settings, voice: VoicePort, clock: BobbyClock | None) 
         snapshot=lambda: hub.snapshot(voice=voice.active).model_dump(mode="json"),
         prompt=lambda: compose(hub.care_view()),
     )
+    http = httpx.AsyncClient()
     return AppState(
-        settings=settings, hub=hub, voice=voice, bus=bus, runner=runner, mcp=build_mcp(hub)
+        settings=settings,
+        hub=hub,
+        voice=voice,
+        bus=bus,
+        runner=runner,
+        mcp=build_mcp(hub),
+        http=http,
+        commenter=commenter or build_commenter(settings, http),
     )
 
 
@@ -82,6 +98,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await state.voice.aclose()
+            await state.http.aclose()
 
 
 def create_app(
@@ -89,10 +106,14 @@ def create_app(
     *,
     voice: VoicePort | None = None,
     clock: BobbyClock | None = None,
+    commenter: PhotoCommenter | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
+    install_redaction(
+        [settings.family_token.get_secret_value(), settings.mcp_token.get_secret_value()]
+    )
     app = FastAPI(title="Bobby", version="0.1.0", lifespan=lifespan)
-    state = build_state(settings, voice or AgoraVoice(settings), clock)
+    state = build_state(settings, voice or AgoraVoice(settings), clock, commenter)
     app.state.bobby = state
     app.add_exception_handler(UnknownDeviceError, unknown_device_handler)
     app.add_exception_handler(VoiceError, voice_error_handler)
