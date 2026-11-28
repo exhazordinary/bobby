@@ -1,44 +1,49 @@
 def nudge(elder: str) -> str:
-    return f"{elder}? {elder} ada tak? Bobby rindu. Tap Bobby sekejap ya."
+    return f"{elder}? Are you there? Bobby misses you. Give me a little tap?"
 
 
 def worried(elder: str) -> str:
-    return f"{elder}, Bobby risau ni. Bobby dah bagitau family."
+    return f"{elder}, Bobby is a bit worried. I've let the family know."
 
 
 def relief(elder: str) -> str:
-    return f"Yay, {elder} ada! Lega Bobby."
+    return f"Yay, there you are, {elder}! Bobby feels much better now."
 
 
 def greeting(elder: str) -> str:
-    return f"Hai {elder}!"
+    return f"Hi {elder}!"
+
+
+def wake_greeting(elder: str) -> str:
+    return f"Hi {elder}! Bobby is awake. How are you feeling today?"
 
 
 def im_okay(elder: str, family: str) -> str:
-    return f"Okay! Bobby bagitau {family}, {elder} sihat."
+    return f"Okay! Bobby will tell {family} that {elder} is doing fine."
 
 
 def call_requested(family: str) -> str:
-    return f"Okay, Bobby panggil {family} sekarang. Tunggu sekejap ya."
+    return f"Okay, Bobby is calling {family} now. Hang on!"
 
 
 def message_intro(sender: str, text: str) -> str:
-    return f"Ada surat dari {sender}! {sender} kata: {text}"
+    return f"A letter from {sender}! {sender} says: {text}"
 
 
 def birthday(name: str) -> str:
-    return f"Selamat hari jadi, {name}! Wah, semua lilin padam. Bobby ambil gambar untuk family."
+    return (
+        f"Happy birthday, {name}! All the candles are out. Bobby is taking a photo for the family."
+    )
 
 
 def routine_done(label: str, family: str) -> str:
-    return f"Bagus! Bobby bagitau {family}, {label} dah siap."
+    return f"Well done! Bobby will let {family} know: {label}, done."
 
 
-GREETING = "Hai! Bobby dah bangun. Hari ni macam mana, sihat?"
-FAILURE = "Alamak, Bobby pening sekejap. Cuba cakap sekali lagi?"
+FAILURE = "Oops, Bobby got a bit dizzy. Could you say that again?"
 
 PHOTO_COMMENTS = (
-    "Wah, cantiknya! Bobby hantar kat family.",
-    "Sedapnya nampak! Bobby kongsi dengan family ya.",
-    "Wah, best ni! Family mesti suka tengok.",
+    "Wow, that looks lovely! Bobby is sending it to the family.",
+    "That looks delicious! Bobby will share it with the family.",
+    "How nice! The family is going to love this one.",
 )

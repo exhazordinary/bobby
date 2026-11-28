@@ -41,24 +41,24 @@ def default_routines(elder: str) -> tuple[Routine, ...]:
     return (
         Routine(
             "medicine",
-            "ubat pagi",
+            "morning medicine",
             time(9, 0),
-            f"{elder}, dah masa makan ubat. Lepas makan, tap Bobby ya.",
-            f"{elder}, jangan lupa ubat. Tap Bobby bila dah makan.",
+            f"{elder}, it's time for your medicine. Tap Bobby after you take it.",
+            f"{elder}, don't forget your medicine. Tap Bobby when it's done.",
         ),
         Routine(
             "water",
-            "minum air",
+            "a glass of water",
             time(11, 0),
-            f"{elder}, jom minum air sikit. Tap Bobby lepas minum.",
-            f"{elder}, air dah minum? Tap Bobby ya.",
+            f"{elder}, how about a glass of water? Tap Bobby after you drink.",
+            f"{elder}, had your water yet? Give Bobby a tap.",
         ),
         Routine(
             "lunch",
-            "makan tengah hari",
+            "lunch",
             time(13, 0),
-            f"{elder}, dah tengah hari. Jom makan! Tunjuk Bobby makanan {elder}.",
-            f"{elder}, dah makan? Tap Bobby atau tunjuk gambar makanan.",
+            f"{elder}, it's lunchtime! Show Bobby what you're eating.",
+            f"{elder}, have you eaten? Tap Bobby or show me your food.",
         ),
     )
 

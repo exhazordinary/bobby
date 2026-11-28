@@ -2,6 +2,7 @@ from datetime import time
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+from agora_agent.agentkit import TurnDetectionLanguage
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,7 +28,7 @@ class Settings(BaseSettings):
     agent_rtc_uid: RtcUid = "9000"
     family_rtc_uid: RtcUid = "2001"
 
-    language: str = "ms-MY"
+    language: TurnDetectionLanguage = "en-US"
     llm_model: ManagedLlm = "gpt-4.1-mini"
     tts_vendor: Literal["minimax", "openai"] = "minimax"
     tts_voice: str = "English_captivating_female1"
